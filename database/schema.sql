@@ -1,5 +1,5 @@
 -- ============================================================
--- Science Express — Module 1 Database Schema
+-- Science Express — Module 1 + Module 2 Database Schema
 -- Compatible with: PostgreSQL 14+
 -- ============================================================
 
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS school_groups (
 -- --------------------------------------------------------
 CREATE TABLE IF NOT EXISTS bookings (
   id                SERIAL PRIMARY KEY,
-  booking_ref       VARCHAR(16) NOT NULL UNIQUE,   -- e.g. SE-250825-A3F7
+  booking_ref       VARCHAR(16) NOT NULL UNIQUE,
   booking_type      VARCHAR(10) NOT NULL
                       CHECK (booking_type IN ('individual', 'school')),
   visitor_id        INTEGER REFERENCES visitors(id) ON DELETE SET NULL,
@@ -73,15 +73,30 @@ CREATE TABLE IF NOT EXISTS bookings (
   visitor_count     INTEGER NOT NULL CHECK (visitor_count > 0),
   status            VARCHAR(20) NOT NULL DEFAULT 'confirmed'
                       CHECK (status IN ('pending', 'confirmed', 'cancelled', 'rescheduled', 'completed')),
-  confirmation_code VARCHAR(16) UNIQUE,             -- set on confirmation; used for QR
+  confirmation_code VARCHAR(16) UNIQUE,
   booked_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-  -- Ensure exactly one of visitor_id or school_group_id is set
   CONSTRAINT bookings_exactly_one_owner CHECK (
     (visitor_id IS NOT NULL AND school_group_id IS NULL) OR
     (visitor_id IS NULL AND school_group_id IS NOT NULL)
   )
+);
+
+-- --------------------------------------------------------
+-- VISIT_EVENTS (Module 2)
+-- One immutable scan record for a booking entry/exit transition.
+-- The latest event for a booking determines whether that booking
+-- currently contributes to live crowd occupancy.
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS visit_events (
+  id            BIGSERIAL PRIMARY KEY,
+  booking_id    INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  event_type    VARCHAR(5) NOT NULL CHECK (event_type IN ('entry', 'exit')),
+  visitor_count INTEGER NOT NULL CHECK (visitor_count > 0),
+  source        VARCHAR(20) NOT NULL DEFAULT 'staff'
+                  CHECK (source IN ('staff', 'gate', 'scanner')),
+  scanned_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- --------------------------------------------------------
@@ -92,6 +107,17 @@ CREATE INDEX IF NOT EXISTS idx_bookings_slot_id ON bookings (slot_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_visitor_id ON bookings (visitor_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_school_group_id ON bookings (school_group_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings (status);
+CREATE INDEX IF NOT EXISTS idx_visit_events_booking_id ON visit_events (booking_id);
+CREATE INDEX IF NOT EXISTS idx_visit_events_scanned_at ON visit_events (scanned_at);
+
+-- Only one entry and one exit transition are allowed for a booking.
+-- This makes scans idempotent at the database boundary as well as in
+-- application logic.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_visit_events_entry
+  ON visit_events (booking_id) WHERE event_type = 'entry';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_visit_events_exit
+  ON visit_events (booking_id) WHERE event_type = 'exit';
 
 -- --------------------------------------------------------
 -- FUNCTION: auto-update updated_at on bookings
