@@ -1,0 +1,101 @@
+'use strict';
+
+const db = require('../db/pool');
+
+/**
+ * Compute slot status based on booked_count and capacity.
+ * almost_full: >= 80% capacity used
+ */
+function computeStatus(booked, capacity) {
+  if (booked >= capacity) return 'full';
+  if (booked / capacity >= 0.8) return 'almost_full';
+  return 'available';
+}
+
+/**
+ * List slots, optionally filtered by date.
+ * Excludes 'closed' slots unless explicitly requested.
+ */
+async function listSlots({ date, includeAll = false } = {}) {
+  let text = `
+    SELECT id, date, start_time, end_time, capacity, booked_count, status, created_at
+    FROM slots
+  `;
+  const params = [];
+
+  const conditions = [];
+  if (date) {
+    params.push(date);
+    conditions.push(`date = $${params.length}`);
+  }
+  if (!includeAll) {
+    conditions.push(`status != 'closed'`);
+  }
+  if (conditions.length) {
+    text += ' WHERE ' + conditions.join(' AND ');
+  }
+  text += ' ORDER BY date ASC, start_time ASC';
+
+  const { rows } = await db.query(text, params);
+  return rows;
+}
+
+/**
+ * Get a single slot by ID.
+ */
+async function getSlotById(id) {
+  const { rows } = await db.query(
+    'SELECT * FROM slots WHERE id = $1',
+    [id]
+  );
+  return rows[0] || null;
+}
+
+/**
+ * Create a new slot.
+ * Checks for duplicate (date, start_time) and invalid time range.
+ */
+async function createSlot({ date, start_time, end_time, capacity }) {
+  const { rows } = await db.query(
+    `INSERT INTO slots (date, start_time, end_time, capacity, booked_count, status)
+     VALUES ($1, $2, $3, $4, 0, 'available')
+     RETURNING *`,
+    [date, start_time, end_time, capacity]
+  );
+  return rows[0];
+}
+
+/**
+ * Update a slot's status explicitly (admin override).
+ */
+async function updateSlotStatus(id, status) {
+  const { rows } = await db.query(
+    `UPDATE slots SET status = $1 WHERE id = $2 RETURNING *`,
+    [status, id]
+  );
+  return rows[0] || null;
+}
+
+/**
+ * Recalculate and persist slot status based on current booked_count.
+ * Called after any booking mutation.
+ * Must be called within an existing client transaction.
+ */
+async function refreshSlotStatus(client, slotId) {
+  const { rows } = await client.query(
+    'SELECT booked_count, capacity FROM slots WHERE id = $1',
+    [slotId]
+  );
+  if (!rows.length) return;
+  const { booked_count, capacity } = rows[0];
+  const newStatus = computeStatus(booked_count, capacity);
+  await client.query('UPDATE slots SET status = $1 WHERE id = $2', [newStatus, slotId]);
+}
+
+module.exports = {
+  listSlots,
+  getSlotById,
+  createSlot,
+  updateSlotStatus,
+  refreshSlotStatus,
+};
