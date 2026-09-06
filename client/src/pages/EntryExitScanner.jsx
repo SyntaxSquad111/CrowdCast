@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { BrowserQRCodeReader } from '@zxing/browser';
 import { visitEventsApi, ticketsApi } from '../api';
 import { ErrorState, LoadingState } from '../components/ui/States';
 import Alert from '../components/ui/Alert';
 
 const REFRESH_MS = 10000;
-const VIDEO_WIDTH = 640;
-const VIDEO_HEIGHT = 480;
 
 function formatEventTime(value) {
   if (!value) return '—';
@@ -52,10 +51,9 @@ export default function EntryExitScanner() {
   const [scannedCode, setScannedCode] = useState(null);
 
   const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  const detectorRef = useRef(null);
-  const animationRef = useRef(null);
-  const canvasRef = useRef(null);
+  const readerRef = useRef(null);
+  const controlsRef = useRef(null);
+  const scanHandledRef = useRef(false);
 
   const loadCrowd = useCallback(async () => {
     try {
@@ -71,7 +69,7 @@ export default function EntryExitScanner() {
 
   useEffect(() => {
     setScannerSupported(
-      typeof window !== 'undefined' && 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia,
+      typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia,
     );
   }, []);
 
@@ -82,14 +80,10 @@ export default function EntryExitScanner() {
   }, [loadCrowd]);
 
   const stopScanner = useCallback(() => {
-    if (animationRef.current) {
-      window.cancelAnimationFrame(animationRef.current);
-      animationRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
+    controlsRef.current?.stop();
+    controlsRef.current = null;
+    readerRef.current?.reset();
+    readerRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
     setScanning(false);
     setScannerOpen(false);
@@ -136,61 +130,72 @@ export default function EntryExitScanner() {
     }
   }, [loadHistory, stopScanner]);
 
-  const startScanner = async () => {
+  const startScanner = () => {
     setMessage(null);
     setScannerError(null);
     setScannedCode(null);
+    scanHandledRef.current = false;
     if (!scannerSupported) {
-      setScannerError('Camera QR scanning is not supported in this browser. Use the manual booking reference below.');
+      setScannerError('Camera access is unavailable in this browser. Use the manual booking reference below.');
       return;
     }
-    try {
-      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-      detectorRef.current = detector;
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: VIDEO_WIDTH }, height: { ideal: VIDEO_HEIGHT } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setScannerOpen(true);
-      setScanning(true);
-      requestAnimationFrame(() => {
-        if (!videoRef.current) return;
-        videoRef.current.srcObject = stream;
-        videoRef.current.play().catch(() => {});
-      });
+    setScannerOpen(true);
+    setScanning(true);
+  };
 
-      const scanFrame = async () => {
-        if (!videoRef.current || videoRef.current.readyState < 2 || !detectorRef.current) {
-          animationRef.current = window.requestAnimationFrame(scanFrame);
+  useEffect(() => {
+    if (!scannerOpen || !scannerSupported || !videoRef.current) return undefined;
+
+    let cancelled = false;
+    const reader = new BrowserQRCodeReader();
+    readerRef.current = reader;
+
+    const startDecode = async () => {
+      try {
+        const controls = await reader.decodeFromConstraints(
+          {
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+            },
+            audio: false,
+          },
+          videoRef.current,
+          (result) => {
+            if (!result || cancelled || scanHandledRef.current) return;
+            scanHandledRef.current = true;
+            hydrateTicketFromQr(result.getText());
+          },
+        );
+
+        if (cancelled) {
+          controls.stop();
           return;
         }
-        const canvas = canvasRef.current || document.createElement('canvas');
-        canvasRef.current = canvas;
-        const width = videoRef.current.videoWidth || VIDEO_WIDTH;
-        const height = videoRef.current.videoHeight || VIDEO_HEIGHT;
-        canvas.width = width;
-        canvas.height = height;
-        const context = canvas.getContext('2d', { willReadFrequently: true });
-        context.drawImage(videoRef.current, 0, 0, width, height);
-        try {
-          const codes = await detectorRef.current.detect(canvas);
-          if (codes.length > 0 && codes[0].rawValue) {
-            await hydrateTicketFromQr(codes[0].rawValue);
-            return;
-          }
-        } catch {
-          // Keep scanning; transient detection failures are normal between frames.
+        controlsRef.current = controls;
+      } catch (error) {
+        if (!cancelled) {
+          setScanning(false);
+          setScannerError(
+            error.name === 'NotAllowedError'
+              ? 'Camera access was blocked. Allow camera permission and try again.'
+              : error.message || 'Unable to start the camera QR scanner.',
+          );
         }
-        animationRef.current = window.requestAnimationFrame(scanFrame);
-      };
-      animationRef.current = window.requestAnimationFrame(scanFrame);
-    } catch (error) {
-      setScanning(false);
-      setScannerOpen(false);
-      setScannerError(error.name === 'NotAllowedError' ? 'Camera access was blocked. Allow camera permission and try again.' : error.message || 'Unable to start the camera.');
-    }
-  };
+      }
+    };
+
+    startDecode();
+
+    return () => {
+      cancelled = true;
+      controlsRef.current?.stop();
+      controlsRef.current = null;
+      reader.reset();
+      if (videoRef.current) videoRef.current.srcObject = null;
+    };
+  }, [scannerOpen, scannerSupported, hydrateTicketFromQr]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -226,7 +231,7 @@ export default function EntryExitScanner() {
           <p style={{ color: 'var(--color-text-muted)', marginTop: 'var(--space-2)' }}>Scan the Science Express ticket QR code, verify the booking, then record entry or exit.</p>
         </div>
 
-        <Alert type="info" title="Staff / Gate mode">Camera scanning uses your browser&apos;s built-in QR detector. Keep the manual booking reference field as a fallback for unsupported browsers or camera-permission issues.</Alert>
+        <Alert type="info" title="Staff / Gate mode">Camera scanning uses ZXing in the browser, so it does not depend on the browser&apos;s optional BarcodeDetector API. Keep the manual booking reference field as a fallback for camera-permission issues.</Alert>
 
         <section className="card" style={{ marginTop: 'var(--space-6)' }}>
           <div className="card__header"><h2 className="card__title">Scan visitor ticket</h2><p className="muted">Use the rear camera on a phone/tablet where available.</p></div>
@@ -239,7 +244,7 @@ export default function EntryExitScanner() {
               <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}><span className="muted">{scanning ? 'Point the camera at the ticket QR code.' : 'Scanner stopped.'}</span><button type="button" className="btn btn--secondary" onClick={stopScanner}>Stop camera</button></div>
             </div>
           ) : (
-            <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}><button type="button" className="btn btn--primary btn--lg" onClick={startScanner}>Open camera scanner</button><span className="muted">{scannerSupported ? 'Camera QR detection is available in this browser.' : 'Camera QR detection is unavailable; use manual entry below.'}</span></div>
+            <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}><button type="button" className="btn btn--primary btn--lg" onClick={startScanner}>Open camera scanner</button><span className="muted">{scannerSupported ? 'Camera scanning is available in this browser.' : 'Camera access is unavailable; use manual entry below.'}</span></div>
           )}
           {scannedCode && <p className="form-hint" style={{ marginTop: 'var(--space-3)' }}>Last scanned confirmation code: <strong>{scannedCode}</strong></p>}
           {scannerError && <div style={{ marginTop: 'var(--space-4)' }}><ErrorState text={scannerError} /></div>}
