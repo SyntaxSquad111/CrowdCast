@@ -8,9 +8,7 @@ const REFRESH_MS = 10000;
 
 function formatEventTime(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString([], {
-    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
+  return new Date(value).toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function occupancyLabel(percent) {
@@ -24,10 +22,7 @@ function extractConfirmationCode(rawValue) {
     const url = new URL(rawValue);
     const match = url.pathname.match(/\/ticket\/([^/]+)\/?$/i);
     if (match?.[1]) return decodeURIComponent(match[1]).toUpperCase();
-  } catch {
-    // QR may contain the confirmation code directly.
-  }
-
+  } catch {}
   const value = rawValue.trim();
   return /^[A-Z0-9]{6,30}$/i.test(value) ? value.toUpperCase() : null;
 }
@@ -51,7 +46,6 @@ export default function EntryExitScanner() {
   const [scannedCode, setScannedCode] = useState(null);
 
   const videoRef = useRef(null);
-  const readerRef = useRef(null);
   const controlsRef = useRef(null);
   const scanHandledRef = useRef(false);
 
@@ -67,31 +61,7 @@ export default function EntryExitScanner() {
     }
   }, []);
 
-  useEffect(() => {
-    setScannerSupported(
-      typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia,
-    );
-  }, []);
-
-  useEffect(() => {
-    loadCrowd();
-    const intervalId = window.setInterval(loadCrowd, REFRESH_MS);
-    return () => window.clearInterval(intervalId);
-  }, [loadCrowd]);
-
-  const stopScanner = useCallback(() => {
-    controlsRef.current?.stop();
-    controlsRef.current = null;
-    readerRef.current?.reset();
-    readerRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-    setScanning(false);
-    setScannerOpen(false);
-  }, []);
-
-  useEffect(() => () => stopScanner(), [stopScanner]);
-
-  const loadHistory = async (ref) => {
+  const loadHistory = useCallback(async (ref) => {
     const normalizedRef = ref.trim().toUpperCase();
     if (!normalizedRef) return;
     setHistoryLoading(true);
@@ -105,30 +75,103 @@ export default function EntryExitScanner() {
     } finally {
       setHistoryLoading(false);
     }
-  };
+  }, []);
+
+  const stopScanner = useCallback(() => {
+    controlsRef.current?.stop();
+    controlsRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.srcObject = null;
+    }
+    setScanning(false);
+    setScannerOpen(false);
+  }, []);
+
+  useEffect(() => {
+    setScannerSupported(typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia);
+  }, []);
+
+  useEffect(() => {
+    loadCrowd();
+    const intervalId = window.setInterval(loadCrowd, REFRESH_MS);
+    return () => window.clearInterval(intervalId);
+  }, [loadCrowd]);
+
+  useEffect(() => () => stopScanner(), [stopScanner]);
 
   const hydrateTicketFromQr = useCallback(async (rawValue) => {
     const confirmationCode = extractConfirmationCode(rawValue);
     if (!confirmationCode) {
+      scanHandledRef.current = false;
       setScannerError('The QR code is not a valid Science Express ticket.');
       return;
     }
+
     setScannedCode(confirmationCode);
     setScannerError(null);
+
     try {
       const response = await ticketsApi.get(confirmationCode);
       const ticket = response.data;
       const normalizedRef = ticket.booking_ref?.trim().toUpperCase();
       if (!normalizedRef) throw new Error('The scanned ticket does not contain a booking reference.');
+
       setBookingRef(normalizedRef);
       setMessage({ type: 'success', text: `Ticket verified for ${ticket.visitor_name || ticket.school_coordinator || 'visitor'} (${ticket.visitor_count} visitors).` });
       await loadHistory(normalizedRef);
-    } catch (error) {
-      setScannerError(error.message || 'Unable to verify the scanned ticket.');
-    } finally {
       stopScanner();
+    } catch (error) {
+      scanHandledRef.current = false;
+      setScannerError(error.message || 'Unable to verify the scanned ticket.');
     }
   }, [loadHistory, stopScanner]);
+
+  useEffect(() => {
+    if (!scannerOpen || !scannerSupported) return undefined;
+    const video = videoRef.current;
+    if (!video) return undefined;
+
+    let cancelled = false;
+    const reader = new BrowserQRCodeReader();
+
+    const startDecode = async () => {
+      try {
+        const controls = await reader.decodeFromConstraints(
+          { video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false },
+          video,
+          (result) => {
+            if (!result || cancelled || scanHandledRef.current) return;
+            scanHandledRef.current = true;
+            void hydrateTicketFromQr(result.getText());
+          },
+        );
+
+        if (cancelled) {
+          controls.stop();
+          return;
+        }
+        controlsRef.current = controls;
+        setScanning(true);
+      } catch (error) {
+        if (!cancelled) {
+          setScanning(false);
+          setScannerError(error.name === 'NotAllowedError' ? 'Camera access was blocked. Allow camera permission and try again.' : error.message || 'Unable to start the camera QR scanner.');
+        }
+      }
+    };
+
+    void startDecode();
+
+    return () => {
+      cancelled = true;
+      controlsRef.current?.stop();
+      controlsRef.current = null;
+      reader.reset();
+      video.pause();
+      video.srcObject = null;
+    };
+  }, [scannerOpen, scannerSupported, hydrateTicketFromQr]);
 
   const startScanner = () => {
     setMessage(null);
@@ -142,60 +185,6 @@ export default function EntryExitScanner() {
     setScannerOpen(true);
     setScanning(true);
   };
-
-  useEffect(() => {
-    if (!scannerOpen || !scannerSupported || !videoRef.current) return undefined;
-
-    let cancelled = false;
-    const reader = new BrowserQRCodeReader();
-    readerRef.current = reader;
-
-    const startDecode = async () => {
-      try {
-        const controls = await reader.decodeFromConstraints(
-          {
-            video: {
-              facingMode: { ideal: 'environment' },
-              width: { ideal: 640 },
-              height: { ideal: 480 },
-            },
-            audio: false,
-          },
-          videoRef.current,
-          (result) => {
-            if (!result || cancelled || scanHandledRef.current) return;
-            scanHandledRef.current = true;
-            hydrateTicketFromQr(result.getText());
-          },
-        );
-
-        if (cancelled) {
-          controls.stop();
-          return;
-        }
-        controlsRef.current = controls;
-      } catch (error) {
-        if (!cancelled) {
-          setScanning(false);
-          setScannerError(
-            error.name === 'NotAllowedError'
-              ? 'Camera access was blocked. Allow camera permission and try again.'
-              : error.message || 'Unable to start the camera QR scanner.',
-          );
-        }
-      }
-    };
-
-    startDecode();
-
-    return () => {
-      cancelled = true;
-      controlsRef.current?.stop();
-      controlsRef.current = null;
-      reader.reset();
-      if (videoRef.current) videoRef.current.srcObject = null;
-    };
-  }, [scannerOpen, scannerSupported, hydrateTicketFromQr]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -230,7 +219,6 @@ export default function EntryExitScanner() {
           <h1 className="page-title">Gate Scanner & Live Crowd</h1>
           <p style={{ color: 'var(--color-text-muted)', marginTop: 'var(--space-2)' }}>Scan the Science Express ticket QR code, verify the booking, then record entry or exit.</p>
         </div>
-
         <Alert type="info" title="Staff / Gate mode">Camera scanning uses ZXing in the browser, so it does not depend on the browser&apos;s optional BarcodeDetector API. Keep the manual booking reference field as a fallback for camera-permission issues.</Alert>
 
         <section className="card" style={{ marginTop: 'var(--space-6)' }}>
@@ -238,10 +226,10 @@ export default function EntryExitScanner() {
           {scannerOpen ? (
             <div style={{ display: 'grid', gap: 'var(--space-3)', maxWidth: 680 }}>
               <div style={{ position: 'relative', background: '#111', borderRadius: 'var(--radius-lg)', overflow: 'hidden', aspectRatio: '4 / 3' }}>
-                <video ref={videoRef} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} aria-label="QR scanner camera preview" />
-                <div style={{ position: 'absolute', inset: '15%', border: '3px solid #fff', borderRadius: 'var(--radius-lg)', boxShadow: '0 0 0 9999px rgba(0,0,0,.28)' }} />
+                <video ref={videoRef} muted playsInline autoPlay style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} aria-label="QR scanner camera preview" />
+                <div style={{ position: 'absolute', inset: '15%', border: '3px solid #fff', borderRadius: 'var(--radius-lg)', boxShadow: '0 0 0 9999px rgba(0,0,0,.28)', pointerEvents: 'none' }} />
               </div>
-              <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}><span className="muted">{scanning ? 'Point the camera at the ticket QR code.' : 'Scanner stopped.'}</span><button type="button" className="btn btn--secondary" onClick={stopScanner}>Stop camera</button></div>
+              <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}><span className="muted">{scanning ? 'Point the camera at the ticket QR code.' : 'Starting camera…'}</span><button type="button" className="btn btn--secondary" onClick={stopScanner}>Stop camera</button></div>
             </div>
           ) : (
             <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}><button type="button" className="btn btn--primary btn--lg" onClick={startScanner}>Open camera scanner</button><span className="muted">{scannerSupported ? 'Camera scanning is available in this browser.' : 'Camera access is unavailable; use manual entry below.'}</span></div>
@@ -251,16 +239,13 @@ export default function EntryExitScanner() {
         </section>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(280px, 360px)', gap: 'var(--space-6)', marginTop: 'var(--space-6)' }}>
-          <section className="card">
-            <div className="card__header"><h2 className="card__title">Record visit event</h2><p className="muted">Scan first or enter the booking reference manually.</p></div>
-            <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 'var(--space-5)' }}>
-              <div className="form-field"><label className="form-label" htmlFor="booking-ref">Booking reference <span className="form-label__required">*</span></label><input id="booking-ref" className="form-input" value={bookingRef} onChange={(event) => setBookingRef(event.target.value)} placeholder="e.g. SE-260906-A123" autoCapitalize="characters" autoComplete="off" spellCheck="false" /><span className="form-hint">A successful QR scan fills this automatically.</span></div>
-              <div className="form-field"><span className="form-label">Event type</span><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-2)' }}><button type="button" className={`btn ${eventType === 'entry' ? 'btn--primary' : 'btn--secondary'}`} onClick={() => setEventType('entry')}>✓ Entry</button><button type="button" className={`btn ${eventType === 'exit' ? 'btn--primary' : 'btn--secondary'}`} onClick={() => setEventType('exit')}>↪ Exit</button></div></div>
-              <div className="form-field"><label className="form-label" htmlFor="event-source">Source</label><select id="event-source" className="form-select" value={source} onChange={(event) => setSource(event.target.value)}><option value="scanner">Scanner</option><option value="staff">Staff</option><option value="gate">Gate</option></select></div>
-              {message && <Alert type={message.type} title={message.type === 'success' ? 'Event recorded' : 'Verification / event message'}>{message.text}</Alert>}
-              <button type="submit" className="btn btn--primary btn--lg" disabled={submitting}>{submitting ? 'Recording…' : `Record ${eventType === 'entry' ? 'Entry' : 'Exit'}`}</button>
-            </form>
-          </section>
+          <section className="card"><div className="card__header"><h2 className="card__title">Record visit event</h2><p className="muted">Scan first or enter the booking reference manually.</p></div><form onSubmit={handleSubmit} style={{ display: 'grid', gap: 'var(--space-5)' }}>
+            <div className="form-field"><label className="form-label" htmlFor="booking-ref">Booking reference <span className="form-label__required">*</span></label><input id="booking-ref" className="form-input" value={bookingRef} onChange={(event) => setBookingRef(event.target.value)} placeholder="e.g. SE-260906-A123" autoCapitalize="characters" autoComplete="off" spellCheck="false" /><span className="form-hint">A successful QR scan fills this automatically.</span></div>
+            <div className="form-field"><span className="form-label">Event type</span><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-2)' }}><button type="button" className={`btn ${eventType === 'entry' ? 'btn--primary' : 'btn--secondary'}`} onClick={() => setEventType('entry')}>✓ Entry</button><button type="button" className={`btn ${eventType === 'exit' ? 'btn--primary' : 'btn--secondary'}`} onClick={() => setEventType('exit')}>↪ Exit</button></div></div>
+            <div className="form-field"><label className="form-label" htmlFor="event-source">Source</label><select id="event-source" className="form-select" value={source} onChange={(event) => setSource(event.target.value)}><option value="scanner">Scanner</option><option value="staff">Staff</option><option value="gate">Gate</option></select></div>
+            {message && <Alert type={message.type} title={message.type === 'success' ? 'Event recorded' : 'Verification / event message'}>{message.text}</Alert>}
+            <button type="submit" className="btn btn--primary btn--lg" disabled={submitting}>{submitting ? 'Recording…' : `Record ${eventType === 'entry' ? 'Entry' : 'Exit'}`}</button>
+          </form></section>
 
           <section className="card"><div className="card__header"><h2 className="card__title">Live overview</h2><p className="muted">Refreshes every 10 seconds.</p></div>{crowdLoading ? <LoadingState text="Loading crowd…" /> : crowdError ? <ErrorState text={crowdError} /> : <div style={{ display: 'grid', gap: 'var(--space-4)' }}><div style={{ padding: 'var(--space-5)', background: 'var(--color-primary-faint)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)' }}><div className="muted">Current visitors inside</div><div style={{ fontSize: '2.25rem', fontWeight: 700, lineHeight: 1.1, marginTop: 'var(--space-1)' }}>{currentCrowd}</div></div><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}><div style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}><div className="muted">Active bookings</div><strong style={{ fontSize: 'var(--text-xl)' }}>{activeBookings}</strong></div><div style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}><div className="muted">Exited bookings</div><strong style={{ fontSize: 'var(--text-xl)' }}>{exitedBookings}</strong></div></div></div>}</section>
         </div>
