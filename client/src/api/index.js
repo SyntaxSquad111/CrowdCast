@@ -8,7 +8,6 @@ const api = axios.create({
   timeout: 15000,
 });
 
-// Response interceptor — unwrap data or throw a clean error
 api.interceptors.response.use(
   (response) => response.data,
   (error) => {
@@ -23,7 +22,6 @@ api.interceptors.response.use(
   }
 );
 
-// ── Slots ─────────────────────────────────────────────────────
 export const slotsApi = {
   list: (date) => api.get('/slots', { params: date ? { date } : {} }),
   get: (id) => api.get(`/slots/${id}`),
@@ -31,26 +29,28 @@ export const slotsApi = {
   updateStatus: (id, status) => api.patch(`/slots/${id}/status`, { status }),
 };
 
-// ── Visitors ──────────────────────────────────────────────────
 export const visitorsApi = {
   register: (data) => api.post('/visitors', data),
 };
 
-// ── School groups ─────────────────────────────────────────────
 export const schoolGroupsApi = {
   register: (data) => api.post('/school-groups', data),
 };
 
-// ── Bookings ──────────────────────────────────────────────────
 export const bookingsApi = {
   get: (ref) => api.get(`/bookings/${ref}`),
   cancel: (ref) => api.patch(`/bookings/${ref}/cancel`),
   reschedule: (ref, new_slot_id) => api.patch(`/bookings/${ref}/reschedule`, { new_slot_id }),
 };
 
-// ── Tickets ───────────────────────────────────────────────────
 export const ticketsApi = {
   get: (confirmationCode) => api.get(`/tickets/${confirmationCode}`),
+};
+
+export const visitEventsApi = {
+  record: (data) => api.post('/visit-events', data),
+  getBookingEvents: (ref) => api.get(`/visit-events/${ref}`),
+  getLiveCrowd: (date) => api.get('/visit-events/crowd', { params: date ? { date } : {} }),
 };
 
 export default api;
