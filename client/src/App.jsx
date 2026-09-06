@@ -9,6 +9,7 @@ import SchoolRegistration from './pages/SchoolRegistration';
 import BookingLookup from './pages/BookingLookup';
 import TicketView from './pages/TicketView';
 import SlotManage from './pages/SlotManage';
+import EntryExitScanner from './pages/EntryExitScanner';
 
 function NotFound() {
   return (
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="/school-register" element={<SchoolRegistration />} />
           <Route path="/my-booking" element={<BookingLookup />} />
           <Route path="/ticket/:confirmationCode" element={<TicketView />} />
+          <Route path="/staff/scanner" element={<EntryExitScanner />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
         <Footer />
