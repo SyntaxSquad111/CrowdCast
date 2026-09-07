@@ -29,6 +29,10 @@ export const slotsApi = {
   updateStatus: (id, status) => api.patch(`/slots/${id}/status`, { status }),
 };
 
+export const predictionApi = {
+  getSlotPrediction: (slotId) => api.get(`/predictions/slots/${slotId}`),
+};
+
 export const visitorsApi = {
   register: (data) => api.post('/visitors', data),
 };

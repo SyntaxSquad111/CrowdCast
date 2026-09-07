@@ -1,0 +1,65 @@
+'use strict';
+
+const db = require('../db/pool');
+const { requestPrediction } = require('./mlPredictionService');
+
+/**
+ * Build ML features for one future slot from current bookings.
+ * Only non-cancelled bookings are included because cancelled reservations
+ * should not contribute to future visitor-flow demand.
+ */
+async function getSlotPrediction(slotId) {
+  const { rows } = await db.query(
+    `SELECT
+       s.id,
+       s.date,
+       s.start_time,
+       s.end_time,
+       s.capacity,
+       COUNT(b.id) FILTER (WHERE b.status != 'cancelled')::INTEGER AS booking_count,
+       COALESCE(
+         SUM(b.visitor_count) FILTER (WHERE b.status != 'cancelled'),
+         0
+       )::INTEGER AS booked_visitors,
+       (EXTRACT(ISODOW FROM s.date)::INTEGER - 1) AS day_of_week,
+       EXTRACT(HOUR FROM s.start_time)::INTEGER AS slot_hour
+     FROM slots s
+     LEFT JOIN bookings b ON b.slot_id = s.id
+     WHERE s.id = $1
+     GROUP BY s.id`,
+    [slotId]
+  );
+
+  if (!rows.length) {
+    const error = new Error('Slot not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const slot = rows[0];
+  const features = {
+    capacity: Number(slot.capacity),
+    booking_count: Number(slot.booking_count),
+    booked_visitors: Number(slot.booked_visitors),
+    day_of_week: Number(slot.day_of_week),
+    slot_hour: Number(slot.slot_hour),
+  };
+
+  const prediction = await requestPrediction(features);
+
+  return {
+    slot_id: Number(slot.id),
+    date: slot.date,
+    start_time: slot.start_time,
+    end_time: slot.end_time,
+    ...features,
+    predicted_visitors: Number(prediction.predicted_visitors),
+    predicted_occupancy_percent: Number(prediction.predicted_occupancy_percent),
+    crowd_level: prediction.crowd_level,
+    booked_occupancy_percent: Number(
+      ((features.booked_visitors / features.capacity) * 100).toFixed(2)
+    ),
+  };
+}
+
+module.exports = { getSlotPrediction };

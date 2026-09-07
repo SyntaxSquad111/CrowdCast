@@ -10,6 +10,7 @@ import BookingLookup from './pages/BookingLookup';
 import TicketView from './pages/TicketView';
 import SlotManage from './pages/SlotManage';
 import EntryExitScanner from './pages/EntryExitScanner';
+import PredictionDashboard from './pages/PredictionDashboard';
 
 function NotFound() {
   return <main className="page-main"><div className="container" style={{ textAlign: 'center', paddingTop: 'var(--space-16)' }}><h1 className="page-title">404 — Page Not Found</h1><p style={{ color: 'var(--color-text-muted)', marginTop: 'var(--space-4)' }}>The page you are looking for does not exist.</p><a href="/" className="btn btn--primary" style={{ display: 'inline-flex', marginTop: 'var(--space-6)' }}>Return Home</a></div></main>;
@@ -25,6 +26,7 @@ export default function App() {
     <Route path="/my-booking" element={<BookingLookup />} />
     <Route path="/ticket/:confirmationCode" element={<TicketView />} />
     <Route path="/staff/scanner" element={<EntryExitScanner />} />
+    <Route path="/staff/predictions" element={<PredictionDashboard />} />
     <Route path="*" element={<NotFound />} />
   </Routes><Footer /></div></BrowserRouter>;
 }

@@ -2,16 +2,38 @@
 
 const { Pool, types } = require('pg');
 
-// Override pg's default DATE parsing (OID 1082) so it returns the raw 'YYYY-MM-DD' 
+// Override pg's default DATE parsing (OID 1082) so it returns the raw 'YYYY-MM-DD'
 // string instead of converting to a local JavaScript Date object (which causes timezone shifts).
 types.setTypeParser(1082, (val) => val);
 
-// Neon requires SSL; the connection string from the dashboard includes sslmode=require
+const rawConnectionString = process.env.DATABASE_URL;
+const isNeon = rawConnectionString?.includes('neon.tech');
+const useSsl = process.env.NODE_ENV === 'production' || isNeon;
+
+// node-postgres warns when sslmode is present in a connection string alongside an
+// explicit `ssl` config. Remove only that parameter so the SSL object below remains
+// authoritative and certificate verification is enabled for Neon/production.
+function withoutSslMode(connectionString) {
+  if (!connectionString) return connectionString;
+
+  try {
+    const url = new URL(connectionString);
+    url.searchParams.delete('sslmode');
+    return url.toString();
+  } catch {
+    return connectionString
+      .replace(/([?&])sslmode=[^&]*/i, '$1')
+      .replace(/[?&]$/, '');
+  }
+}
+
+const connectionString = withoutSslMode(rawConnectionString);
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' || process.env.DATABASE_URL?.includes('neon.tech')
-    ? { rejectUnauthorized: false }
-    : false,
+  connectionString,
+  // Neon certificates are publicly trusted, so normal TLS verification is
+  // appropriate. This also makes hostname/certificate verification explicit.
+  ssl: useSsl ? { rejectUnauthorized: true } : false,
   max: 10,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,

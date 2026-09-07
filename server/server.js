@@ -13,6 +13,7 @@ const schoolGroupsRouter = require('./src/routes/schoolGroups');
 const bookingsRouter = require('./src/routes/bookings');
 const ticketsRouter = require('./src/routes/tickets');
 const visitEventsRouter = require('./src/routes/visitEvents');
+const predictionsRouter = require('./src/routes/predictions');
 const errorHandler = require('./src/middleware/errorHandler');
 
 const app = express();
@@ -37,6 +38,7 @@ app.use('/api/school-groups', schoolGroupsRouter);
 app.use('/api/bookings', bookingsRouter);
 app.use('/api/tickets', ticketsRouter);
 app.use('/api/visit-events', visitEventsRouter);
+app.use('/api/predictions', predictionsRouter);
 
 app.use((req, res) => {
   res.status(404).json({ success: false, message: `Route ${req.method} ${req.path} not found.` });
