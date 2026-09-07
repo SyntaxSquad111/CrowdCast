@@ -35,13 +35,17 @@ async function requestPrediction(features) {
       timeoutError.statusCode = 503;
       throw timeoutError;
     }
-    if (!error.statusCode && (error.code === 'ECONNREFUSED' || error.cause?.code === 'ECONNREFUSED')) {
-      error.statusCode = 503;
+    if (error.code === 'ECONNREFUSED' || error.cause?.code === 'ECONNREFUSED') {
+      const unavailableError = new Error('Visitor-flow prediction service is currently unavailable.');
+      unavailableError.statusCode = 503;
+      throw unavailableError;
     }
-    if (!error.statusCode) {
-      error.statusCode = 503;
+    if (error.statusCode) {
+      throw error;
     }
-    throw error;
+    const serviceError = new Error('Unable to reach the visitor-flow prediction service.');
+    serviceError.statusCode = 503;
+    throw serviceError;
   } finally {
     clearTimeout(timeout);
   }
