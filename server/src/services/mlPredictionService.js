@@ -1,0 +1,50 @@
+'use strict';
+
+const DEFAULT_ML_API_URL = 'http://127.0.0.1:8000';
+const REQUEST_TIMEOUT_MS = 5000;
+
+function getMlApiUrl() {
+  return (process.env.ML_API_URL || DEFAULT_ML_API_URL).replace(/\/$/, '');
+}
+
+async function requestPrediction(features) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(`${getMlApiUrl()}/predict`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(features),
+      signal: controller.signal,
+    });
+
+    const payload = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      const detail = payload.detail || payload.message || `ML API returned HTTP ${response.status}.`;
+      const error = new Error(`ML prediction failed: ${detail}`);
+      error.statusCode = response.status >= 500 ? 503 : 502;
+      throw error;
+    }
+
+    return payload;
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      const timeoutError = new Error('ML prediction service timed out.');
+      timeoutError.statusCode = 503;
+      throw timeoutError;
+    }
+    if (!error.statusCode && (error.code === 'ECONNREFUSED' || error.cause?.code === 'ECONNREFUSED')) {
+      error.statusCode = 503;
+    }
+    if (!error.statusCode) {
+      error.statusCode = 503;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+module.exports = { requestPrediction, getMlApiUrl, REQUEST_TIMEOUT_MS };
