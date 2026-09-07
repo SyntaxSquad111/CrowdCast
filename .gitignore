@@ -31,3 +31,13 @@ Thumbs.db
 
 # Vite specific
 .vite/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ML datasets / generated artifacts
+ml/data/*.csv
+ml/models/
