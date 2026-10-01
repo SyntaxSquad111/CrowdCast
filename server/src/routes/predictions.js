@@ -3,6 +3,7 @@
 const { Router } = require('express');
 const { param } = require('express-validator');
 const controller = require('../controllers/predictionController');
+const { requireStaffAccess } = require('../middleware/auth');
 
 const router = Router();
 
