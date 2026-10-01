@@ -13,7 +13,7 @@ const eventRules = [
   body('source').optional().isIn(['staff', 'gate', 'scanner']).withMessage('source must be staff, gate, or scanner.'),
 ];
 
-router.post('/', eventRules, controller.recordEvent);
+router.post('/', requireStaffAccess, eventRules, controller.recordEvent);
 
 router.get('/crowd', [
   query('date').optional().isDate({ format: 'YYYY-MM-DD' }).withMessage('date must be YYYY-MM-DD.'),
