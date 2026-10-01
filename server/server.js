@@ -30,6 +30,8 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+app.use(clerkMiddleware());
+app.use(arcjetRateLimit);
 
 app.get('/api/health', (req, res) => {
   res.json({ success: true, message: 'Science Express API is running.', timestamp: new Date().toISOString() });
