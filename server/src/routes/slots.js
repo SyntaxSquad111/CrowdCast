@@ -3,6 +3,7 @@
 const { Router } = require('express');
 const { body, query, param } = require('express-validator');
 const controller = require('../controllers/slotController');
+const { requireStaffAccess, requireAdminAccess } = require('../middleware/auth');
 
 const router = Router();
 
