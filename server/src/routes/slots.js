@@ -32,6 +32,6 @@ router.get('/:id', controller.getSlot);
 router.post('/', requireStaffAccess, slotCreateRules, controller.createSlot);
 
 // PATCH /api/slots/:id/status
-router.patch('/:id/status', statusUpdateRules, controller.updateSlotStatus);
+router.patch('/:id/status', requireStaffAccess, statusUpdateRules, controller.updateSlotStatus);
 
 module.exports = router;
