@@ -73,4 +73,8 @@ export const visitEventsApi = {
   getLiveCrowd: (date) => api.get('/visit-events/crowd', { params: date ? { date } : {} }),
 };
 
+export const authApi = {
+  me: () => api.get('/auth/me'),
+};
+
 export default api;
