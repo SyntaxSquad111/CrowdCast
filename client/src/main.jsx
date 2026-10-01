@@ -23,8 +23,3 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>{app}</StrictMode>,
 )
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
