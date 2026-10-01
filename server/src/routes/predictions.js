@@ -9,6 +9,7 @@ const router = Router();
 
 router.get(
   '/slots/:slotId',
+  requireStaffAccess,
   [param('slotId').isInt({ min: 1 }).withMessage('Slot ID must be a positive integer.')],
   controller.getSlotPrediction
 );
