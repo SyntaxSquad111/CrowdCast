@@ -28,8 +28,10 @@ export default function App() {
     <Route path="/school-register" element={<SchoolRegistration />} />
     <Route path="/my-booking" element={<BookingLookup />} />
     <Route path="/ticket/:confirmationCode" element={<TicketView />} />
-    <Route path="/staff/scanner" element={<EntryExitScanner />} />
-    <Route path="/staff/predictions" element={<PredictionDashboard />} />
+    <Route path="/login" element={<Login />} />
+    <Route path="/staff/dashboard" element={<ProtectedRoute><StaffDashboard /></ProtectedRoute>} />
+    <Route path="/staff/scanner" element={<ProtectedRoute><EntryExitScanner /></ProtectedRoute>} />
+    <Route path="/staff/predictions" element={<ProtectedRoute><PredictionDashboard /></ProtectedRoute>} />
     <Route path="*" element={<NotFound />} />
   </Routes><Footer /></div></BrowserRouter>;
 }
