@@ -15,7 +15,7 @@ const eventRules = [
 
 router.post('/', requireStaffAccess, eventRules, controller.recordEvent);
 
-router.get('/crowd', [
+router.get('/crowd', requireStaffAccess, [
   query('date').optional().isDate({ format: 'YYYY-MM-DD' }).withMessage('date must be YYYY-MM-DD.'),
 ], controller.getLiveCrowd);
 
