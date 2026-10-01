@@ -37,6 +37,8 @@ app.get('/api/health', (req, res) => {
   res.json({ success: true, message: 'Science Express API is running.', timestamp: new Date().toISOString() });
 });
 
+app.use('/api/auth', authRouter);
+
 app.use('/api/slots', slotsRouter);
 app.use('/api/visitors', visitorsRouter);
 app.use('/api/school-groups', schoolGroupsRouter);
