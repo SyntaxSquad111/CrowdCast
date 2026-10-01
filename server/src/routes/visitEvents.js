@@ -3,6 +3,7 @@
 const { Router } = require('express');
 const { body, param, query } = require('express-validator');
 const controller = require('../controllers/visitEventController');
+const { requireStaffAccess } = require('../middleware/auth');
 
 const router = Router();
 
