@@ -19,7 +19,7 @@ router.get('/crowd', requireStaffAccess, [
   query('date').optional().isDate({ format: 'YYYY-MM-DD' }).withMessage('date must be YYYY-MM-DD.'),
 ], controller.getLiveCrowd);
 
-router.get('/:ref', [
+router.get('/:ref', requireStaffAccess, [
   param('ref').isString().trim().notEmpty().withMessage('Booking reference is required.'),
 ], controller.getBookingVisitStatus);
 
