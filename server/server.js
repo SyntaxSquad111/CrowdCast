@@ -6,6 +6,9 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const { clerkMiddleware } = require('@clerk/express');
+const { arcjetRateLimit } = require('./src/middleware/arcjet');
+const authRouter = require('./src/routes/auth');
 
 const slotsRouter = require('./src/routes/slots');
 const visitorsRouter = require('./src/routes/visitors');
