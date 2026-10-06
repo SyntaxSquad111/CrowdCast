@@ -1487,3 +1487,17 @@ ul, ol { list-style: none; }
     flex-direction: column;
   }
 }
+
+.dashboard-slot-stats__prediction {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-primary);
+}
+
+.dashboard-slot-stats__prediction em {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-primary);
+  font-size: 0.7rem;
+  font-style: normal;
+  font-weight: 600;
+}
