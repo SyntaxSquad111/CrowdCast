@@ -25,6 +25,11 @@ const { pool } = require('../src/db/pool');
 // Increase default timeout to 30s because Neon DB calls can sometimes take a few seconds
 jest.setTimeout(30000);
 
+// Remove leftovers from an earlier interrupted test run before creating new fixtures.
+beforeAll(async () => {
+  await cleanupTestSlots();
+});
+
 // Test helpers
 async function createTestSlot(overrides = {}) {
   const defaults = {
@@ -41,6 +46,30 @@ async function createTestSlot(overrides = {}) {
 }
 
 async function cleanupTestSlots() {
+  await pool.query(
+    `DELETE FROM visit_events
+     WHERE booking_id IN (
+       SELECT b.id
+       FROM bookings b
+       JOIN slots s ON s.id = b.slot_id
+       WHERE s.date = '2099-12-01'
+     )`
+  );
+  await pool.query(
+    `DELETE FROM bookings
+     WHERE slot_id IN (
+       SELECT id FROM slots WHERE date = '2099-12-01'
+     )`
+  );
+  await pool.query(
+    `DELETE FROM visitors
+     WHERE email LIKE '%@test.scienceexpress'
+        OR email LIKE '%@cap.scienceexpress'`
+  );
+  await pool.query(
+    `DELETE FROM school_groups
+     WHERE school_email LIKE '%@school.test'`
+  );
   await pool.query("DELETE FROM slots WHERE date = '2099-12-01'");
 }
 
