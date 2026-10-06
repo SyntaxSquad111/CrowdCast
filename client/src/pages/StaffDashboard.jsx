@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { UserButton } from '@clerk/react';
 import { authApi, dashboardApi, predictionApi } from '../api';
 
@@ -154,6 +155,11 @@ export default function StaffDashboard() {
             <span>
               {authState?.organization_role || 'Staff'} · {authState?.organization_slug || 'CrowdCast'}
             </span>
+            {authState?.organization_role === 'org:admin' ? (
+              <Link className="btn btn--secondary" to="/admin/analytics" style={{ marginLeft: 'var(--space-3)' }}>
+                Reports &amp; Analytics
+              </Link>
+            ) : null}
           </div>
         </div>
 
