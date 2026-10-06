@@ -81,4 +81,8 @@ export const dashboardApi = {
   getSummary: (date) => api.get('/dashboard/summary', { params: { date } }),
 };
 
+export const analyticsApi = {
+  getSummary: (from, to) => api.get('/analytics/summary', { params: { from, to } }),
+};
+
 export default api;
