@@ -46,14 +46,14 @@ function percent(value) {
 
 function escapeCsv(value) {
   const text = value == null ? '' : String(value);
-  return /[",\\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function downloadCsv(filename, columns, rows) {
   const csv = [
     columns.map(escapeCsv).join(','),
     ...rows.map((row) => columns.map((column) => escapeCsv(row[column])).join(',')),
-  ].join('\\n');
+  ].join('\n');
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
