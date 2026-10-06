@@ -44,6 +44,28 @@ function percent(value) {
   return `${Number(value || 0).toFixed(2)}%`;
 }
 
+function escapeCsv(value) {
+  const text = value == null ? '' : String(value);
+  return /[",\\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function downloadCsv(filename, columns, rows) {
+  const csv = [
+    columns.map(escapeCsv).join(','),
+    ...rows.map((row) => columns.map((column) => escapeCsv(row[column])).join(',')),
+  ].join('\\n');
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export default function AnalyticsDashboard() {
   const [from, setFrom] = useState(getDateDaysAgo(30));
   const [to, setTo] = useState(getToday);
@@ -94,6 +116,52 @@ export default function AnalyticsDashboard() {
               Historical booking, attendance, utilization, and peak-demand analysis.
             </p>
           </div>
+          {analytics ? (
+            <div className="analytics-header-actions">
+              <button
+                className="btn btn--secondary"
+                type="button"
+                onClick={() => downloadCsv(
+                  `crowdcast-daily-${from}-to-${to}.csv`,
+                  ['Date', 'Total Bookings', 'Cancelled Bookings', 'Booked Visitors', 'Actual Visitors', 'Attendance Rate %', 'Booked Utilization %', 'Actual Utilization %'],
+                  analytics.daily.map((day) => ({
+                    Date: day.date,
+                    'Total Bookings': day.total_bookings,
+                    'Cancelled Bookings': day.cancelled_bookings,
+                    'Booked Visitors': day.booked_visitors,
+                    'Actual Visitors': day.actual_visitors,
+                    'Attendance Rate %': day.attendance_rate_percent,
+                    'Booked Utilization %': day.booked_utilization_percent,
+                    'Actual Utilization %': day.actual_utilization_percent,
+                  }))
+                )}
+              >
+                Export Daily CSV
+              </button>
+              <button
+                className="btn btn--secondary"
+                type="button"
+                onClick={() => downloadCsv(
+                  `crowdcast-slots-${from}-to-${to}.csv`,
+                  ['Date', 'Start Time', 'End Time', 'Capacity', 'Bookings', 'Booked Visitors', 'Actual Visitors', 'Attendance Rate %', 'Booked Utilization %', 'Actual Utilization %'],
+                  analytics.slots.map((slot) => ({
+                    Date: slot.date,
+                    'Start Time': String(slot.start_time).slice(0, 5),
+                    'End Time': String(slot.end_time).slice(0, 5),
+                    Capacity: slot.capacity,
+                    Bookings: slot.total_bookings,
+                    'Booked Visitors': slot.booked_visitors,
+                    'Actual Visitors': slot.actual_visitors,
+                    'Attendance Rate %': slot.attendance_rate_percent,
+                    'Booked Utilization %': slot.booked_utilization_percent,
+                    'Actual Utilization %': slot.actual_utilization_percent,
+                  }))
+                )}
+              >
+                Export Slots CSV
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <form className="analytics-filter" onSubmit={loadAnalytics}>
@@ -197,7 +265,7 @@ export default function AnalyticsDashboard() {
                   {analytics.summary.average_visitors_per_booking}
                 </div>
                 <div className="analytics-insight-card__meta">
-                  Based on ${analytics.summary.total_bookings} non-cancelled bookings
+                  Based on {analytics.summary.total_bookings} non-cancelled bookings
                 </div>
               </article>
             </section>
