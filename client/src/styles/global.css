@@ -1691,3 +1691,21 @@ ul, ol { list-style: none; }
     grid-column: auto;
   }
 }
+
+.analytics-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 600px) {
+  .analytics-header-actions {
+    justify-content: flex-start;
+  }
+
+  .analytics-header-actions .btn {
+    width: 100%;
+  }
+}
