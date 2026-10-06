@@ -77,4 +77,8 @@ export const authApi = {
   me: () => api.get('/auth/me'),
 };
 
+export const dashboardApi = {
+  getSummary: (date) => api.get('/dashboard/summary', { params: { date } }),
+};
+
 export default api;
