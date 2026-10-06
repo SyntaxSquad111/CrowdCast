@@ -11,6 +11,7 @@ const { arcjetRateLimit } = require('./src/middleware/arcjet');
 const authRouter = require('./src/routes/auth');
 const dashboardRouter = require('./src/routes/dashboard');
 const analyticsRouter = require('./src/routes/analytics');
+const notificationsRouter = require('./src/routes/notifications');
 
 const slotsRouter = require('./src/routes/slots');
 const visitorsRouter = require('./src/routes/visitors');
@@ -45,6 +46,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRouter);
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/analytics', analyticsRouter);
+app.use('/api/notifications', notificationsRouter);
 
 app.use('/api/slots', slotsRouter);
 app.use('/api/visitors', visitorsRouter);
