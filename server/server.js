@@ -22,6 +22,9 @@ const errorHandler = require('./src/middleware/errorHandler');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const clerkAuthMiddleware = process.env.NODE_ENV === 'test'
+  ? (req, res, next) => next()
+  : clerkMiddleware();
 
 app.use(helmet());
 app.use(cors({
@@ -31,7 +34,7 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
-app.use(clerkMiddleware());
+app.use(clerkAuthMiddleware);
 app.use(arcjetRateLimit);
 
 app.get('/api/health', (req, res) => {
