@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS school_groups (
   student_count    INTEGER      NOT NULL CHECK (student_count > 0),
   staff_count      INTEGER      NOT NULL DEFAULT 1 CHECK (staff_count >= 1),
   notes            TEXT,
-  created_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- --------------------------------------------------------
@@ -100,6 +100,33 @@ CREATE TABLE IF NOT EXISTS visit_events (
 );
 
 -- --------------------------------------------------------
+-- NOTIFICATIONS (Module 6)
+-- Provider-neutral notification outbox. Booking events enqueue
+-- communication records without making booking operations depend
+-- on a third-party delivery provider.
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS notifications (
+  id                   BIGSERIAL PRIMARY KEY,
+  booking_id           INTEGER REFERENCES bookings(id) ON DELETE SET NULL,
+  channel              VARCHAR(20) NOT NULL DEFAULT 'email'
+                         CHECK (channel IN ('email')),
+  event_type           VARCHAR(40) NOT NULL
+                         CHECK (event_type IN ('booking_confirmed', 'booking_cancelled', 'booking_rescheduled')),
+  recipient_email      VARCHAR(254),
+  subject              VARCHAR(255) NOT NULL,
+  body_text            TEXT NOT NULL,
+  status               VARCHAR(20) NOT NULL DEFAULT 'queued'
+                         CHECK (status IN ('queued', 'sent', 'failed')),
+  attempts             INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  provider_message_id  VARCHAR(255),
+  last_error           TEXT,
+  sent_at              TIMESTAMPTZ,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  notification_key     VARCHAR(160) NOT NULL UNIQUE
+);
+
+-- --------------------------------------------------------
 -- INDEXES
 -- --------------------------------------------------------
 CREATE INDEX IF NOT EXISTS idx_slots_date ON slots (date);
@@ -109,6 +136,9 @@ CREATE INDEX IF NOT EXISTS idx_bookings_school_group_id ON bookings (school_grou
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings (status);
 CREATE INDEX IF NOT EXISTS idx_visit_events_booking_id ON visit_events (booking_id);
 CREATE INDEX IF NOT EXISTS idx_visit_events_scanned_at ON visit_events (scanned_at);
+CREATE INDEX IF NOT EXISTS idx_notifications_status ON notifications (status);
+CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_booking_id ON notifications (booking_id);
 
 -- Only one entry and one exit transition are allowed for a booking.
 -- This makes scans idempotent at the database boundary as well as in
@@ -120,7 +150,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_visit_events_exit
   ON visit_events (booking_id) WHERE event_type = 'exit';
 
 -- --------------------------------------------------------
--- FUNCTION: auto-update updated_at on bookings
+-- FUNCTION: auto-update updated_at
 -- --------------------------------------------------------
 CREATE OR REPLACE FUNCTION set_updated_at()
 RETURNS TRIGGER AS $$
@@ -133,3 +163,15 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE TRIGGER bookings_updated_at
 BEFORE UPDATE ON bookings
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE OR REPLACE FUNCTION set_notification_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER notifications_updated_at
+BEFORE UPDATE ON notifications
+FOR EACH ROW EXECUTE FUNCTION set_notification_updated_at();
