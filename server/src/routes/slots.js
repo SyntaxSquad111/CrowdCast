@@ -29,9 +29,9 @@ router.get('/', controller.getSlots);
 router.get('/:id', controller.getSlot);
 
 // POST /api/slots  (staff-only, no auth in Module 1)
-router.post('/', requireStaffAccess, slotCreateRules, controller.createSlot);
+router.post('/', requireAdminAccess, slotCreateRules, controller.createSlot);
 
 // PATCH /api/slots/:id/status
-router.patch('/:id/status', requireStaffAccess, statusUpdateRules, controller.updateSlotStatus);
+router.patch('/:id/status', requireAdminAccess, statusUpdateRules, controller.updateSlotStatus);
 
 module.exports = router;
