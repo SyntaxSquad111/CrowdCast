@@ -119,7 +119,6 @@ export default function AnalyticsDashboard() {
         </div>
 
         <form className="analytics-filter" onSubmit={loadAnalytics}>
- onSubmit={loadAnalytics}>
           <div>
             <label className="form-label" htmlFor="analytics-from">From</label>
             <input
