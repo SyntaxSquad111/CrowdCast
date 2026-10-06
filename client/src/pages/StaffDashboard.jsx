@@ -250,12 +250,17 @@ export default function StaffDashboard() {
                             <strong>{slot.live_visitors}</strong>
                             <small>{slot.live_occupancy_percent}%</small>
                           </div>
-                          <div>
-                            <span>AI forecast</span>
+                          <div className="dashboard-slot-stats__prediction">
+                            <span>AI prediction</span>
                             <strong>{prediction ? prediction.predicted_visitors : '—'}</strong>
                             <small>
-                              {prediction ? `${prediction.predicted_occupancy_percent}%` : predictionLoading ? 'Loading' : 'Unavailable'}
+                              {prediction ? 'Predicted visitors' : predictionLoading ? 'Loading' : 'Unavailable'}
                             </small>
+                            <em>
+                              {prediction
+                                ? `${prediction.predicted_occupancy_percent}% predicted occupancy`
+                                : 'AI forecast'}
+                            </em>
                           </div>
                         </div>
 
