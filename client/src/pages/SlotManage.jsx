@@ -97,8 +97,8 @@ export default function SlotManage() {
       <div className="container">
         {/* ── Staff notice ─── */}
         <div className="staff-notice" role="note">
-          ⚠ Staff access only — Slot Management
-          (Authentication will be added in Module 4)
+          ⚠ Admin access only — Slot Management
+          Changes to slot capacity and status affect live bookings.
         </div>
 
         <div className="page-header-section">
