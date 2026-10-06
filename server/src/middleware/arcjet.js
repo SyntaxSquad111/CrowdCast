@@ -15,9 +15,7 @@ function getArcjetClient() {
   if (!arcjetClientPromise) {
     arcjetClientPromise = import('@arcjet/node')
       .then(({ default: arcjet, tokenBucket }) => {
-        const mode = process.env.ARCJET_MODE || (
-          process.env.NODE_ENV === 'production' ? 'LIVE' : 'DRY_RUN'
-        );
+        const mode = process.env.NODE_ENV === 'production' ? 'LIVE' : 'DRY_RUN';
 
         return arcjet({
           key: process.env.ARCJET_KEY,
@@ -41,7 +39,8 @@ function getArcjetClient() {
 }
 
 /**
- * Apply a global API rate limit.
+ * Apply a global API rate limit. Development runs in DRY_RUN so
+ * requests are observed without being blocked. Production uses LIVE mode.
  *
  * The first version intentionally tracks by client IP. Once authenticated
  * traffic is established, we can add user-scoped policies for expensive
