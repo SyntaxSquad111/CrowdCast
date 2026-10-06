@@ -80,33 +80,31 @@ async function processNotification(notificationId, {
     await client.query('BEGIN');
 
     const { rows } = await client.query(
-      'SELECT id, booking_id, recipient_email, subject, body_text, ' +
-      'status, attempts, notification_key ' +
-      'FROM notifications ' +
-      'WHERE id = $1 AND status = \'queued\' ' +
-      'FOR UPDATE',
+      'UPDATE notifications AS n ' +
+      'SET attempts = n.attempts + 1, locked_at = NOW(), last_error = NULL ' +
+      'WHERE n.id = $1 ' +
+      'AND n.status = \'queued\' ' +
+      'AND (n.locked_at IS NULL OR n.locked_at < NOW() - INTERVAL \'5 minutes\') ' +
+      'RETURNING n.id, n.booking_id, n.recipient_email, n.subject, n.body_text, ' +
+      'n.status, n.attempts, n.notification_key',
       [notificationId]
     );
 
+    await client.query('COMMIT');
+
     if (!rows.length) {
-      await client.query('COMMIT');
       return { status: 'skipped', notificationId };
     }
 
     const notification = rows[0];
-    const attemptNumber = notification.attempts + 1;
-
-    await client.query(
-      'UPDATE notifications SET attempts = $2, last_error = NULL WHERE id = $1',
-      [notificationId, attemptNumber]
-    );
+    const attemptNumber = notification.attempts;
 
     try {
       const result = await sendFn(notification);
 
       await client.query(
         'UPDATE notifications SET status = \'sent\', provider_message_id = $2, ' +
-        'sent_at = NOW(), last_error = NULL WHERE id = $1',
+        'sent_at = NOW(), last_error = NULL, locked_at = NULL WHERE id = $1',
         [notificationId, result.providerMessageId]
       );
 
@@ -123,7 +121,7 @@ async function processNotification(notificationId, {
       const nextStatus = attemptNumber >= maxAttempts ? 'failed' : 'queued';
 
       await client.query(
-        'UPDATE notifications SET status = $2, last_error = $3 WHERE id = $1',
+        'UPDATE notifications SET status = $2, last_error = $3, locked_at = NULL WHERE id = $1',
         [notificationId, nextStatus, errorMessage]
       );
 
@@ -159,6 +157,7 @@ async function processQueuedNotifications({
   const { rows } = await db.query(
     'SELECT id FROM notifications ' +
     'WHERE status = \'queued\' ' +
+    'AND (locked_at IS NULL OR locked_at < NOW() - INTERVAL \'5 minutes\') ' +
     'ORDER BY created_at ASC, id ASC LIMIT $1',
     [limit]
   );
