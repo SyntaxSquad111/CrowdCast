@@ -12,7 +12,7 @@ function createFakeDb(notification) {
     async query(sql, params = []) {
       const normalized = sql.replace(/\s+/g, ' ').trim().toUpperCase();
 
-      if (normalized === 'BEGIN' || normalized === 'COMMIT' || normalized === 'ROLLBACK') {
+      if (normalized === 'BEGIN' || normalized === 'COMMIT' || normalized === 'ROLLBACK' || normalized.startsWith('SELECT PG_ADVISORY_')) {
         return { rows: [] };
       }
 
