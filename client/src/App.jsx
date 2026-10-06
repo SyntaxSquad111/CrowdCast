@@ -23,7 +23,7 @@ export default function App() {
   return <BrowserRouter><div className="page-shell"><Header /><Routes>
     <Route path="/" element={<Home />} />
     <Route path="/slots" element={<SlotBrowser />} />
-    <Route path="/slots/manage" element={<SlotManage />} />
+    <Route path="/slots/manage" element={<ProtectedRoute><SlotManage /></ProtectedRoute>} />
     <Route path="/register" element={<VisitorRegistration />} />
     <Route path="/school-register" element={<SchoolRegistration />} />
     <Route path="/my-booking" element={<BookingLookup />} />
