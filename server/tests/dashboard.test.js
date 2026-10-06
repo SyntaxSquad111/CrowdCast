@@ -2,6 +2,8 @@
 
 jest.mock('../src/middleware/auth', () => ({
   requireStaffAccess: (req, res, next) => next(),
+  requireClerkAuth: (req, res, next) => next(),
+  requireAdminAccess: (req, res, next) => next(),
 }));
 
 jest.mock('../src/services/dashboardService', () => ({
