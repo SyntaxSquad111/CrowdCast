@@ -10,6 +10,7 @@ const { clerkMiddleware } = require('@clerk/express');
 const { arcjetRateLimit } = require('./src/middleware/arcjet');
 const authRouter = require('./src/routes/auth');
 const dashboardRouter = require('./src/routes/dashboard');
+const analyticsRouter = require('./src/routes/analytics');
 
 const slotsRouter = require('./src/routes/slots');
 const visitorsRouter = require('./src/routes/visitors');
@@ -43,6 +44,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRouter);
 app.use('/api/dashboard', dashboardRouter);
+app.use('/api/analytics', analyticsRouter);
 
 app.use('/api/slots', slotsRouter);
 app.use('/api/visitors', visitorsRouter);
