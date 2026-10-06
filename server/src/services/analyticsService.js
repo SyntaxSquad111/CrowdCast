@@ -94,17 +94,41 @@ async function getAnalyticsSummary(fromDate, toDate) {
       [fromDate, toDate]
     ),
     db.query(
-      `SELECT
-         EXTRACT(HOUR FROM s.start_time)::INTEGER AS start_hour,
-         COALESCE(SUM(e.visitor_count) FILTER (WHERE e.event_type = 'entry'), 0)::INTEGER AS actual_visitors,
-         COALESCE(SUM(b.visitor_count) FILTER (WHERE b.status <> 'cancelled'), 0)::INTEGER AS booked_visitors,
-         COUNT(DISTINCT b.id) FILTER (WHERE b.status <> 'cancelled')::INTEGER AS total_bookings
-       FROM slots s
-       LEFT JOIN bookings b ON b.slot_id = s.id
-       LEFT JOIN visit_events e ON e.booking_id = b.id
-       WHERE s.date BETWEEN $1 AND $2
-       GROUP BY EXTRACT(HOUR FROM s.start_time)
-       ORDER BY actual_visitors DESC, booked_visitors DESC, start_hour ASC
+      `WITH slot_hours AS (
+         SELECT
+           id AS slot_id,
+           EXTRACT(HOUR FROM start_time)::INTEGER AS start_hour
+         FROM slots
+         WHERE date BETWEEN $1 AND $2
+       ),
+       booking_hours AS (
+         SELECT
+           b.slot_id,
+           COUNT(b.id) FILTER (WHERE b.status <> 'cancelled')::INTEGER AS total_bookings,
+           COALESCE(SUM(b.visitor_count) FILTER (WHERE b.status <> 'cancelled'), 0)::INTEGER AS booked_visitors
+         FROM bookings b
+         JOIN slot_hours h ON h.slot_id = b.slot_id
+         GROUP BY b.slot_id
+       ),
+       entry_hours AS (
+         SELECT
+           b.slot_id,
+           COALESCE(SUM(e.visitor_count) FILTER (WHERE e.event_type = 'entry'), 0)::INTEGER AS actual_visitors
+         FROM bookings b
+         JOIN slot_hours h ON h.slot_id = b.slot_id
+         LEFT JOIN visit_events e ON e.booking_id = b.id
+         GROUP BY b.slot_id
+       )
+       SELECT
+         h.start_hour,
+         COALESCE(SUM(b.booked_visitors), 0)::INTEGER AS booked_visitors,
+         COALESCE(SUM(e.actual_visitors), 0)::INTEGER AS actual_visitors,
+         COALESCE(SUM(b.total_bookings), 0)::INTEGER AS total_bookings
+       FROM slot_hours h
+       LEFT JOIN booking_hours b ON b.slot_id = h.slot_id
+       LEFT JOIN entry_hours e ON e.slot_id = h.slot_id
+       GROUP BY h.start_hour
+       ORDER BY actual_visitors DESC, booked_visitors DESC, h.start_hour ASC
        LIMIT 10`,
       [fromDate, toDate]
     ),
