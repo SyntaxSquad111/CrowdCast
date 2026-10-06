@@ -47,6 +47,10 @@ function getArcjetClient() {
  * endpoints such as ML predictions.
  */
 async function arcjetRateLimit(req, res, next) {
+  if (process.env.NODE_ENV === 'test') {
+    return next();
+  }
+
   if (!process.env.ARCJET_KEY) {
     if (!loadWarningShown) {
       console.warn('[Arcjet] ARCJET_KEY is not configured; rate limiting is disabled.');
