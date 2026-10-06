@@ -7,6 +7,7 @@ const NAV_LINKS = [
   { to: '/register', label: 'Book a Visit' },
   { to: '/school-register', label: 'School Group' },
   { to: '/my-booking', label: 'My Booking' },
+  { to: '/staff/dashboard', label: 'Staff Dashboard' },
   { to: '/staff/scanner', label: 'Staff Scanner' },
 ];
 

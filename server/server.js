@@ -6,6 +6,10 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const { clerkMiddleware } = require('@clerk/express');
+const { arcjetRateLimit } = require('./src/middleware/arcjet');
+const authRouter = require('./src/routes/auth');
+const dashboardRouter = require('./src/routes/dashboard');
 
 const slotsRouter = require('./src/routes/slots');
 const visitorsRouter = require('./src/routes/visitors');
@@ -18,6 +22,9 @@ const errorHandler = require('./src/middleware/errorHandler');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const clerkAuthMiddleware = process.env.NODE_ENV === 'test'
+  ? (req, res, next) => next()
+  : clerkMiddleware();
 
 app.use(helmet());
 app.use(cors({
@@ -27,10 +34,15 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+app.use(clerkAuthMiddleware);
+app.use(arcjetRateLimit);
 
 app.get('/api/health', (req, res) => {
   res.json({ success: true, message: 'Science Express API is running.', timestamp: new Date().toISOString() });
 });
+
+app.use('/api/auth', authRouter);
+app.use('/api/dashboard', dashboardRouter);
 
 app.use('/api/slots', slotsRouter);
 app.use('/api/visitors', visitorsRouter);

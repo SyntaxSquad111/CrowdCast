@@ -1,5 +1,12 @@
 'use strict';
 
+// Module 4 authentication is covered separately; business-flow tests use a mocked staff identity.
+jest.mock('../src/middleware/auth', () => ({
+  requireStaffAccess: (req, res, next) => next(),
+  requireAdminAccess: (req, res, next) => next(),
+  requireClerkAuth: (req, res, next) => next(),
+}));
+
 jest.mock('../src/services/slotPredictionService', () => ({
   getSlotPrediction: jest.fn(),
 }));

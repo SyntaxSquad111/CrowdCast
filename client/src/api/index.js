@@ -2,10 +2,26 @@ import axios from 'axios';
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
+let getAuthToken = null;
+
+export function setAuthTokenGetter(getToken) {
+  getAuthToken = getToken;
+}
+
 const api = axios.create({
   baseURL: `${BASE_URL}/api`,
   headers: { 'Content-Type': 'application/json' },
   timeout: 15000,
+});
+
+api.interceptors.request.use(async (config) => {
+  if (getAuthToken) {
+    const token = await getAuthToken();
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  }
+  return config;
 });
 
 api.interceptors.response.use(
@@ -55,6 +71,14 @@ export const visitEventsApi = {
   record: (data) => api.post('/visit-events', data),
   getBookingEvents: (ref) => api.get(`/visit-events/${ref}`),
   getLiveCrowd: (date) => api.get('/visit-events/crowd', { params: date ? { date } : {} }),
+};
+
+export const authApi = {
+  me: () => api.get('/auth/me'),
+};
+
+export const dashboardApi = {
+  getSummary: (date) => api.get('/dashboard/summary', { params: { date } }),
 };
 
 export default api;
