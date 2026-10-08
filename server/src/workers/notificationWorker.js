@@ -6,10 +6,16 @@ const {
   processQueuedNotifications,
 } = require('../services/notificationDeliveryService');
 
-async function runNotificationWorkerOnce() {
+async function runNotificationWorkerOnce({
+  db = pool,
+  sendFn,
+  logger = console,
+} = {}) {
+  const startedAt = Date.now();
   const config = getNotificationRuntimeConfig();
   const results = await processQueuedNotifications({
-    db: pool,
+    db,
+    sendFn,
     batchSize: config.batchSize,
     maxAttempts: config.maxAttempts,
   });
@@ -20,31 +26,98 @@ async function runNotificationWorkerOnce() {
       return acc;
     }, {});
 
-    console.log('[NotificationWorker] batch completed:', summary);
+    logger.log('[NotificationWorker] batch completed:', {
+      processed: results.length,
+      ...summary,
+      durationMs: Date.now() - startedAt,
+    });
   }
 
   return results;
 }
 
-function startNotificationWorker() {
+function startNotificationWorker({
+  intervalMs = Number(process.env.NOTIFICATION_WORKER_INTERVAL_MS) || 15000,
+  runOnce = runNotificationWorkerOnce,
+  logger = console,
+  unrefTimer = true,
+} = {}) {
   if (process.env.NODE_ENV === 'test') return null;
 
-  const intervalMs = Number(process.env.NOTIFICATION_WORKER_INTERVAL_MS) || 15000;
+  const interval = Number(intervalMs) > 0 ? Number(intervalMs) : 15000;
 
-  runNotificationWorkerOnce().catch((error) => {
-    console.error('[NotificationWorker] Initial run failed:', error.message);
-  });
+  let stopped = false;
+  let running = false;
+  let activeRun = Promise.resolve();
+
+  const run = () => {
+    if (stopped || running) return activeRun;
+
+    running = true;
+    activeRun = Promise.resolve()
+      .then(() => runOnce())
+      .catch((error) => {
+        logger.error('[NotificationWorker] Run failed:', error.message);
+      })
+      .finally(() => {
+        running = false;
+      });
+
+    return activeRun;
+  };
+
+  run();
 
   const timer = setInterval(() => {
-    runNotificationWorkerOnce().catch((error) => {
-      console.error('[NotificationWorker] Run failed:', error.message);
-    });
-  }, intervalMs);
+    run();
+  }, interval);
 
-  timer.unref();
-  console.log('[NotificationWorker] Started. Interval=' + intervalMs + 'ms');
+  if (unrefTimer) {
+    timer.unref();
+  }
 
-  return { stop: () => clearInterval(timer) };
+  logger.log('[NotificationWorker] Started. Interval=' + interval + 'ms');
+
+  return {
+    stop: async () => {
+      if (stopped) {
+        return activeRun;
+      }
+
+      stopped = true;
+      clearInterval(timer);
+      await activeRun;
+      logger.log('[NotificationWorker] Stopped.');
+    },
+  };
 }
 
-module.exports = { runNotificationWorkerOnce, startNotificationWorker };
+if (require.main === module) {
+  const worker = startNotificationWorker({ unrefTimer: false });
+
+  const shutdown = async (signal) => {
+    console.log('[NotificationWorker] Shutdown signal received:', signal);
+
+    try {
+      await worker?.stop();
+      await pool.end();
+      process.exit(0);
+    } catch (error) {
+      console.error('[NotificationWorker] Shutdown failed:', error.message);
+      process.exit(1);
+    }
+  };
+
+  process.on('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+
+  process.on('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+}
+
+module.exports = {
+  runNotificationWorkerOnce,
+  startNotificationWorker,
+};
