@@ -22,6 +22,7 @@ const ticketsRouter = require('./src/routes/tickets');
 const visitEventsRouter = require('./src/routes/visitEvents');
 const predictionsRouter = require('./src/routes/predictions');
 const errorHandler = require('./src/middleware/errorHandler');
+const { pool } = require('./src/db/pool');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -64,11 +65,44 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 if (require.main === module) {
-  startNotificationWorker();
+  const worker = startNotificationWorker();
 
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`[Server] Science Express API running on http://localhost:${PORT}`);
     console.log(`[Server] Environment: ${process.env.NODE_ENV || 'development'}`);
+  });
+
+  let shuttingDown = false;
+
+  const shutdown = async (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+
+    console.log(`[Server] Shutdown signal received: ${signal}`);
+
+    try {
+      await worker?.stop();
+
+      await new Promise((resolve) => {
+        server.close(() => resolve());
+      });
+
+      await pool.end();
+
+      console.log('[Server] Shutdown complete.');
+      process.exit(0);
+    } catch (error) {
+      console.error('[Server] Shutdown failed:', error.message);
+      process.exit(1);
+    }
+  };
+
+  process.on('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+
+  process.on('SIGINT', () => {
+    void shutdown('SIGINT');
   });
 }
 
