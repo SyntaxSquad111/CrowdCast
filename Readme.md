@@ -1,109 +1,293 @@
-# Science Express — Visitor Management System
+# CrowdCast — Science Express Visitor Management System
 
-**B.Tech Final Year Project**  
-Project IDs: **WD-02 & AIML-01** · SKIT Jaipur
+CrowdCast is a full-stack visitor management and crowd-intelligence platform for a Science Express / science exhibition environment.
 
-A web-based visitor management system for the Science Express mobile science exhibition, with live entry/exit tracking and a planned AI visitor-flow prediction module.
+It manages the visitor lifecycle from **slot booking and capacity control** through **QR ticketing, staff entry/exit tracking, live crowd monitoring, visitor-flow prediction, analytics, and asynchronous email notifications**.
 
----
+> **Detailed engineering reference:** [CROWDCAST_ENGINEERING_DOCUMENTATION.md](./CROWDCAST_ENGINEERING_DOCUMENTATION.md)
 
-## Module 1: Visitor Registration & Slot Management
+## Product scope
 
-Implemented: visitor registration, school group registration, slot creation, QR ticket generation, transactional capacity validation, booking lookup/cancel/reschedule, and Jest + Supertest coverage.
+| Role | Primary capabilities |
+|---|---|
+| Public visitor | Browse slots, register, manage bookings, retrieve tickets |
+| Staff | Authenticate, scan tickets, record entry/exit, monitor crowd, view predictions |
+| Admin | Staff capabilities + slot management, analytics, exports, notification monitoring API |
 
-## Module 2: Entry/Exit Tracking & Live Crowd Monitoring
+Booking types:
 
-Implemented on `feature/module2-crowd-monitoring`:
+- Individual visitor
+- School group
 
-- Staff/scanner/gate entry and exit events linked to a booking.
-- Transactional event recording with booking row locking.
-- Duplicate entry prevention and exit-before-entry prevention.
-- Live crowd summary by date.
-- Per-slot live occupancy and occupancy percentage.
-- Visit event history for a booking.
+## Implemented modules
 
-### Module 2 API
+### Module 1 — Booking & Visitor Management
 
-| Method | Route | Description |
-|---|---|---|
-| POST | `/api/visit-events` | Record an entry or exit event |
-| GET | `/api/visit-events/:ref` | Get visit event history for a booking |
-| GET | `/api/visit-events/crowd?date=YYYY-MM-DD` | Get live crowd and per-slot occupancy |
+- Time-slot creation
+- Individual and school-group registration
+- Transaction-safe capacity validation
+- Booking references and confirmation codes
+- QR ticket generation
+- Booking lookup, cancellation, and rescheduling
 
-Example entry:
+### Module 2 — Entry/Exit & Live Crowd Monitoring
 
-```json
-{
-  "booking_ref": "SE-250825-A3F7",
-  "event_type": "entry",
-  "source": "scanner"
-}
-```
+- QR-camera and manual booking-reference scanning
+- Entry/exit event recording
+- Duplicate transition protection
+- Live crowd totals and per-slot occupancy
 
-Example exit:
+### Module 3 — AI Visitor-Flow Prediction
 
-```json
-{
-  "booking_ref": "SE-250825-A3F7",
-  "event_type": "exit",
-  "source": "scanner"
-}
-```
+- PostgreSQL dataset pipeline
+- Observed-entry targets with explicit booking fallback
+- Random Forest regression
+- FastAPI prediction service
+- Express-to-ML integration
+- Staff prediction dashboard
 
----
+The current model is an operational prototype. Statistical accuracy is not claimed while the observed attendance dataset remains small.
 
-## Tech Stack
+### Module 4 — Authentication, RBAC & API Security
+
+- Clerk authentication
+- Organization roles: org:member for staff and org:admin for admin
+- Backend authorization middleware
+- Arcjet request protection
+- Helmet, CORS, and input validation
+
+### Module 5 — Reports & Analytics
+
+- Date-range analytics
+- Utilization and attendance metrics
+- Peak day and peak hour
+- Daily trends and top slots
+- Daily and slot CSV exports
+
+### Module 6 — Notifications & Visitor Communication
+
+Current branch: feature/module6-notifications
+
+- Booking confirmation, cancellation, and reschedule events
+- PostgreSQL notification outbox
+- Resend email integration
+- Notification worker
+- Bounded retry handling
+- Provider message IDs
+- Idempotency keys
+- Admin notification API
+
+The real booking → outbox → worker → Resend → sent flow has been verified locally. The dedicated Admin Notification Monitoring UI is the next planned Module 6 increment.
+
+## Architecture
+
+~~~text
+Visitor / Staff Browser
+        |
+        v
+React 19 + Vite + React Router
+        | Axios + Clerk Bearer token
+        v
+Express 5 API
+  |       |       |
+  |       |       +----> Arcjet
+  |       +------------> Clerk + RBAC
+  +--------------------> PostgreSQL / Neon
+  +--------------------> FastAPI ML service
+  +--------------------> Notification Worker -> Resend
+~~~
+
+Core architectural rules:
+
+1. PostgreSQL is the operational source of truth.
+2. Routes handle HTTP concerns; services own business logic.
+3. Backend authorization is authoritative.
+4. Booking capacity changes are transactional.
+5. External providers are isolated behind integration boundaries.
+6. Email delivery is asynchronous and retryable.
+
+## Technology stack
 
 | Layer | Technology |
-|-------|-----------|
-| Frontend | React 19, Vite, React Router, qrcode.react |
-| Backend | Node.js, Express.js |
-| Database | PostgreSQL (Neon cloud) |
-| HTTP client | Axios |
+|---|---|
+| Frontend | React 19, Vite 8, React Router 7 |
+| HTTP / API | Axios, Express 5 |
+| QR | qrcode.react, @zxing/browser |
+| Auth | Clerk |
+| Database | PostgreSQL / Neon, pg |
+| Security | Helmet, CORS, Arcjet |
+| Email | Resend |
 | Testing | Jest, Supertest |
+| ML | Python, FastAPI, pandas, scikit-learn, joblib |
 
----
+## Repository layout
 
-## Setup
+~~~text
+CrowdCast/
+├── client/                  React frontend
+├── server/                  Express backend
+├── database/                PostgreSQL schema
+├── ml/                      Python ML service
+└── CROWDCAST_ENGINEERING_DOCUMENTATION.md
+~~~
 
-```bash
+## Local development
+
+### Backend
+
+~~~powershell
 cd server
 npm install
 npm run migrate
 npm test
-```
-
-The migration applies `database/schema.sql`, including the Module 2 `visit_events` table.
-
-Run the applications:
-
-```bash
-# Terminal 1
-cd server
 npm run dev
+~~~
 
-# Terminal 2
+### Frontend
+
+~~~powershell
 cd client
+npm install
 npm run dev
-```
+~~~
 
----
+### ML service
 
-## Project Structure
+~~~powershell
+cd ml
+python -m pip install -r requirements.txt
+cd ..
+python ml/api.py
+~~~
 
-```text
-CrowdCast/
-├── client/         React frontend
-├── server/         Express backend
-├── database/       schema.sql
-└── Document.md
-```
+Default local services:
 
----
+| Service | Default |
+|---|---|
+| React / Vite | http://localhost:5173 |
+| Express API | http://localhost:5000 |
+| ML FastAPI | http://127.0.0.1:8000 |
 
-## Future Modules
+## API surface
 
-| Module | Description | Planned integration |
+### Public / booking
+
+| Method | Route | Purpose |
 |---|---|---|
-| Module 3 | AI Visitor Flow Prediction | Booking + visit-event history → Python/Scikit-learn pipeline |
-| Module 4 | Admin Dashboard, Auth, Alerts | Protected staff APIs, analytics, crowd thresholds |
+| GET | /api/slots | Browse slots |
+| GET | /api/slots/:id | View a slot |
+| POST | /api/visitors | Register individual visitor |
+| POST | /api/school-groups | Register school group |
+| GET | /api/bookings/:ref | Lookup booking |
+| PATCH | /api/bookings/:ref/cancel | Cancel booking |
+| PATCH | /api/bookings/:ref/reschedule | Reschedule booking |
+| GET | /api/tickets/:confirmationCode | Retrieve ticket |
+
+### Staff
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | /api/visit-events | Record entry/exit |
+| GET | /api/visit-events/:ref | Visit history |
+| GET | /api/visit-events/crowd | Live crowd |
+| GET | /api/dashboard/summary | Staff dashboard |
+| GET | /api/predictions/slots/:slotId | Slot prediction |
+
+### Admin
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | /api/slots | Create slot |
+| PATCH | /api/slots/:id/status | Change slot status |
+| GET | /api/analytics/summary | Analytics |
+| GET | /api/notifications | Notification list |
+| GET | /api/notifications/stats | Notification statistics |
+
+## Database model
+
+Core tables:
+
+- slots
+- visitors
+- school_groups
+- bookings
+- visit_events
+- notifications
+
+Important invariants are enforced with PostgreSQL constraints and indexes, including unique slots, slot capacity bounds, valid booking ownership, one entry and one exit per booking, and notification idempotency keys.
+
+## Testing baseline
+
+Current verified backend regression:
+
+~~~text
+Test Suites: 8 passed, 8 total
+Tests:       46 passed, 46 total
+~~~
+
+Notification delivery unit suite:
+
+~~~text
+Test Suites: 1 passed, 1 total
+Tests:       5 passed, 5 total
+~~~
+
+Real integration verification has also confirmed the booking → queued notification → worker → Resend → sent flow with a persisted provider message ID.
+
+These are local development and integration results, not production SLA guarantees.
+
+## Engineering readiness
+
+### Strong areas
+
+- Transaction-safe capacity handling
+- Database constraints and event-based occupancy
+- Backend RBAC
+- External-provider isolation
+- Automated regression coverage
+- Notification retries and provider state tracking
+
+### Current gaps
+
+- Admin notification monitoring UI
+- Production sender-domain configuration
+- Dedicated production worker topology
+- Versioned database migration strategy
+- Centralized observability and alerting
+- Larger attendance history for ML evaluation
+
+### Current decision
+
+**Controlled development / demonstration: GO**
+
+**Production-scale rollout: HOLD** until the remaining operational hardening items are completed.
+
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| [Engineering Documentation](./CROWDCAST_ENGINEERING_DOCUMENTATION.md) | Full architecture, implementation, testing, security, readiness, risks, and roadmap |
+| [Client README](./client/README.md) | Frontend-specific setup and reference |
+| [ML Pipeline README](./ml/scripts/README.md) | Dataset and model pipeline |
+
+## Development workflow
+
+~~~text
+main
+  ↓
+feature/module-X
+  ↓
+implementation
+  ↓
+automated tests
+  ↓
+integration verification
+  ↓
+pull request
+  ↓
+review
+  ↓
+merge
+~~~
+
+Do not treat a green unit-test suite as proof of production readiness. External providers, database behavior, security configuration, and operational failure modes must be verified separately.
