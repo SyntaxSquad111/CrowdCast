@@ -77,7 +77,7 @@ Current branch: feature/module6-notifications
 - Idempotency keys
 - Admin notification API
 
-The real booking → outbox → worker → Resend → sent flow has been verified locally. The dedicated Admin Notification Monitoring UI is the next planned Module 6 increment.
+The real booking → outbox → worker → Resend → sent flow has been verified locally. The dedicated Admin Notification Monitoring UI is implemented and verified, including delivery statistics, status filtering, refresh behavior, and delivery-log details.
 
 ## Architecture
 
@@ -143,6 +143,8 @@ npm test
 npm run dev
 ~~~
 
+For local environments without Arcjet network access, set `ARCJET_ENABLED=false` in `server/.env` and restart the backend.
+
 ### Frontend
 
 ~~~powershell
@@ -154,10 +156,15 @@ npm run dev
 ### ML service
 
 ~~~powershell
-cd ml
-python -m pip install -r requirements.txt
-cd ..
-python ml/api.py
+cd D:\\Project\\CrowdCast
+.\\ml\\.venv\\Scripts\\python.exe -m pip install -r .\\ml\\requirements.txt
+.\\ml\\.venv\\Scripts\\python.exe -m ml.api
+~~~
+
+Health check:
+
+~~~powershell
+curl.exe http://127.0.0.1:8000/health
 ~~~
 
 Default local services:
@@ -234,6 +241,15 @@ Tests:       5 passed, 5 total
 
 Real integration verification has also confirmed the booking → queued notification → worker → Resend → sent flow with a persisted provider message ID.
 
+Frontend production verification has also completed successfully:
+
+~~~text
+✓ 414 modules transformed.
+✓ built successfully with Vite 8.2.2
+~~~
+
+The build reports a non-blocking main-chunk-size warning above 500 kB after minification; code splitting is a later performance optimization.
+
 These are local development and integration results, not production SLA guarantees.
 
 ## Engineering readiness
@@ -249,12 +265,13 @@ These are local development and integration results, not production SLA guarante
 
 ### Current gaps
 
-- Admin notification monitoring UI
+- Notification retry/requeue operator action
 - Production sender-domain configuration
 - Dedicated production worker topology
 - Versioned database migration strategy
 - Centralized observability and alerting
 - Larger attendance history for ML evaluation
+- Frontend bundle/code-splitting optimization
 
 ### Current decision
 
