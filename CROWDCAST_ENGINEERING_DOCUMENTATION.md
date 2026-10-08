@@ -1792,6 +1792,50 @@ Before production-scale deployment, the project should complete:
 
 ---
 
+## 30.1 Readiness Scorecard
+
+This scorecard follows the same evidence-first baseline style used in the Trip Planner engineering review: feature breadth alone does not determine readiness; reliability, security, test evidence, data maturity, and operational controls are assessed separately.
+
+| Category | Assessment | Evidence / rationale |
+|---|---|---|
+| Product value & differentiation | Strong | Booking + occupancy + prediction + analytics + notifications form a coherent operational workflow |
+| Architecture & code organization | Good | Routes, controllers, services, middleware, worker, and ML service boundaries are established |
+| Engineering correctness | Strong | Transactions, row locks, database constraints, event uniqueness, retries, and automated regression coverage |
+| Security & abuse resistance | Good | Clerk authentication, backend RBAC, Helmet, CORS, validation, and Arcjet |
+| ML maturity | Experimental | Prediction pipeline is implemented, but observed attendance history is still limited |
+| Notification reliability | Good prototype | Outbox, worker, bounded retries, provider ID persistence, idempotency, and real Resend verification |
+| Scalability & operations | Needs work | Worker topology, observability, migration strategy, and production load testing remain |
+| Production readiness | Hold | Several operational hardening items remain before production-scale rollout |
+
+### P0 — Required before production-scale rollout
+
+**P0-1 — Production worker topology**  
+The notification worker currently starts with the API process. Production deployment should use an independently managed worker process/service so API scaling and notification processing can scale and recover independently.
+
+**P0-2 — Production email identity**  
+The Resend integration is verified with the provider test recipient. Production operation still requires a verified sending domain/address and corresponding production environment configuration.
+
+**P0-3 — Operational observability**  
+Add centralized logs, application error tracking, worker health metrics, notification failure alerts, and database connection monitoring before production-scale use.
+
+### P1 — Important stabilization work
+
+**P1-1 — Versioned migrations**  
+Replace the consolidated schema bootstrap approach with ordered, reviewable migrations.
+
+**P1-2 — ML evaluation baseline**  
+Collect additional observed attendance history and evaluate the model with a holdout/temporal validation strategy before using predictions as operational planning metrics.
+
+**P1-3 — Admin notification UI**  
+Expose queue health, sent/failed messages, attempts, timestamps, and operator actions through the application instead of requiring API-level inspection.
+
+**P1-4 — Load and concurrency testing**  
+Explicitly test concurrent booking attempts, scanner bursts, analytics queries, and worker processing under realistic load.
+
+### Re-grading rule
+
+Treat this document as a living engineering baseline. After each material remediation, rerun the relevant tests or integration checks, record the evidence, and update the readiness assessment. Do not increase the readiness status merely because another feature was added; increase it when reliability, security, data quality, or operational readiness measurably improves.
+
 # 31. Acceptance Criteria by Module
 
 ## Module 1 acceptance criteria
