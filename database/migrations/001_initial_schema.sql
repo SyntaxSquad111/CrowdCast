@@ -1,0 +1,184 @@
+-- CrowdCast baseline migration 001.
+-- This migration contains the current main-branch schema so an existing
+-- deployment can be bootstrapped into the versioned migration system.
+--
+-- Future schema changes must be added as new numbered migrations instead
+-- of modifying this file after it has been applied.
+
+-- ============================================================
+-- Science Express — Module 1 + Module 2 Database Schema
+-- Compatible with: PostgreSQL 14+
+-- ============================================================
+
+-- --------------------------------------------------------
+-- SLOTS
+-- A time slot on a specific date that visitors can book.
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS slots (
+  id           SERIAL PRIMARY KEY,
+  date         DATE        NOT NULL,
+  start_time   TIME        NOT NULL,
+  end_time     TIME        NOT NULL,
+  capacity     INTEGER     NOT NULL CHECK (capacity > 0),
+  booked_count INTEGER     NOT NULL DEFAULT 0 CHECK (booked_count >= 0),
+  status       VARCHAR(20) NOT NULL DEFAULT 'available'
+                 CHECK (status IN ('available', 'almost_full', 'full', 'closed')),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT slots_end_after_start CHECK (end_time > start_time),
+  CONSTRAINT slots_booked_lte_capacity CHECK (booked_count <= capacity),
+  UNIQUE (date, start_time)
+);
+
+-- --------------------------------------------------------
+-- VISITORS
+-- Individual visitor profiles (reused across bookings).
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS visitors (
+  id         SERIAL PRIMARY KEY,
+  full_name  VARCHAR(120) NOT NULL,
+  email      VARCHAR(254) NOT NULL,
+  mobile     VARCHAR(15)  NOT NULL,
+  age_group  VARCHAR(20)  NOT NULL DEFAULT 'adult'
+               CHECK (age_group IN ('child', 'adult', 'senior')),
+  city       VARCHAR(100) NOT NULL,
+  created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+  UNIQUE (email)
+);
+
+-- --------------------------------------------------------
+-- SCHOOL_GROUPS
+-- One record per school group booking registration.
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS school_groups (
+  id               SERIAL PRIMARY KEY,
+  coordinator_name VARCHAR(120) NOT NULL,
+  school_name      VARCHAR(200) NOT NULL,
+  school_email     VARCHAR(254) NOT NULL,
+  school_phone     VARCHAR(15)  NOT NULL,
+  city             VARCHAR(100) NOT NULL,
+  student_count    INTEGER      NOT NULL CHECK (student_count > 0),
+  staff_count      INTEGER      NOT NULL DEFAULT 1 CHECK (staff_count >= 1),
+  notes            TEXT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- --------------------------------------------------------
+-- BOOKINGS
+-- The central record linking a visitor/school group to a slot.
+-- Future modules (entry tracking, ML) reference booking IDs.
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS bookings (
+  id                SERIAL PRIMARY KEY,
+  booking_ref       VARCHAR(16) NOT NULL UNIQUE,
+  booking_type      VARCHAR(10) NOT NULL
+                      CHECK (booking_type IN ('individual', 'school')),
+  visitor_id        INTEGER REFERENCES visitors(id) ON DELETE SET NULL,
+  school_group_id   INTEGER REFERENCES school_groups(id) ON DELETE SET NULL,
+  slot_id           INTEGER NOT NULL REFERENCES slots(id),
+  visitor_count     INTEGER NOT NULL CHECK (visitor_count > 0),
+  status            VARCHAR(20) NOT NULL DEFAULT 'confirmed'
+                      CHECK (status IN ('pending', 'confirmed', 'cancelled', 'rescheduled', 'completed')),
+  confirmation_code VARCHAR(16) UNIQUE,
+  booked_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT bookings_exactly_one_owner CHECK (
+    (visitor_id IS NOT NULL AND school_group_id IS NULL) OR
+    (visitor_id IS NULL AND school_group_id IS NOT NULL)
+  )
+);
+
+-- --------------------------------------------------------
+-- VISIT_EVENTS (Module 2)
+-- One immutable scan record for a booking entry/exit transition.
+-- The latest event for a booking determines whether that booking
+-- currently contributes to live crowd occupancy.
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS visit_events (
+  id            BIGSERIAL PRIMARY KEY,
+  booking_id    INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  event_type    VARCHAR(5) NOT NULL CHECK (event_type IN ('entry', 'exit')),
+  visitor_count INTEGER NOT NULL CHECK (visitor_count > 0),
+  source        VARCHAR(20) NOT NULL DEFAULT 'staff'
+                  CHECK (source IN ('staff', 'gate', 'scanner')),
+  scanned_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- --------------------------------------------------------
+-- NOTIFICATIONS (Module 6)
+-- Provider-neutral notification outbox. Booking events enqueue
+-- communication records without making booking operations depend
+-- on a third-party delivery provider.
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS notifications (
+  id                   BIGSERIAL PRIMARY KEY,
+  booking_id           INTEGER REFERENCES bookings(id) ON DELETE SET NULL,
+  channel              VARCHAR(20) NOT NULL DEFAULT 'email'
+                         CHECK (channel IN ('email')),
+  event_type           VARCHAR(40) NOT NULL
+                         CHECK (event_type IN ('booking_confirmed', 'booking_cancelled', 'booking_rescheduled')),
+  recipient_email      VARCHAR(254),
+  subject              VARCHAR(255) NOT NULL,
+  body_text            TEXT NOT NULL,
+  status               VARCHAR(20) NOT NULL DEFAULT 'queued'
+                         CHECK (status IN ('queued', 'sent', 'failed')),
+  attempts             INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  provider_message_id  VARCHAR(255),
+  last_error           TEXT,
+  sent_at              TIMESTAMPTZ,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  notification_key     VARCHAR(160) NOT NULL UNIQUE
+);
+
+-- --------------------------------------------------------
+-- INDEXES
+-- --------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_slots_date ON slots (date);
+CREATE INDEX IF NOT EXISTS idx_bookings_slot_id ON bookings (slot_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_visitor_id ON bookings (visitor_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_school_group_id ON bookings (school_group_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings (status);
+CREATE INDEX IF NOT EXISTS idx_visit_events_booking_id ON visit_events (booking_id);
+CREATE INDEX IF NOT EXISTS idx_visit_events_scanned_at ON visit_events (scanned_at);
+CREATE INDEX IF NOT EXISTS idx_notifications_status ON notifications (status);
+CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_booking_id ON notifications (booking_id);
+
+-- Only one entry and one exit transition are allowed for a booking.
+-- This makes scans idempotent at the database boundary as well as in
+-- application logic.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_visit_events_entry
+  ON visit_events (booking_id) WHERE event_type = 'entry';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_visit_events_exit
+  ON visit_events (booking_id) WHERE event_type = 'exit';
+
+-- --------------------------------------------------------
+-- FUNCTION: auto-update updated_at
+-- --------------------------------------------------------
+CREATE OR REPLACE FUNCTION set_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER bookings_updated_at
+BEFORE UPDATE ON bookings
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE OR REPLACE FUNCTION set_notification_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER notifications_updated_at
+BEFORE UPDATE ON notifications
+FOR EACH ROW EXECUTE FUNCTION set_notification_updated_at();
