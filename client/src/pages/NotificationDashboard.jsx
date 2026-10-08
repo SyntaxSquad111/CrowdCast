@@ -1,3 +1,4 @@
+import '../styles/notifications.css';
 import { useEffect, useMemo, useState } from 'react';
 import { notificationsApi } from '../api';
 
