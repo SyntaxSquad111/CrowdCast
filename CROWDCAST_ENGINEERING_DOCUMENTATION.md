@@ -4,8 +4,8 @@
 **Documentation baseline:** v1.0  
 **Documentation date:** 08 October 2026  
 **Repository:** `mayank-kumar111/CrowdCast`  
-**Branch covered:** `feature/module6-notifications`  
-**Current implementation head reviewed before this documentation refresh:** `b7ab9358fc27b2e1be8065511b30232bc11c27f4`
+**Branch covered:** `feature/production-hardening`  
+**Current implementation head reviewed:** `26c8535ca8d060e7e8c7bea000b41700ccddcf5d`
 
 > This document is the engineering source of truth for the current CrowdCast implementation. It is intentionally written as an engineering/product readiness document rather than a marketing README. It records the architecture, business flows, implementation decisions, security model, database model, machine-learning pipeline, notification architecture, testing evidence, operating model, known limitations, and remaining work.
 
@@ -36,14 +36,14 @@ The current application combines:
 - Historical reports and CSV exports
 - Resend email delivery through an asynchronous notification outbox and worker
 
-The implementation is modular. Modules 1–5 have been merged to `main`. Module 6 is currently implemented on `feature/module6-notifications`.
+The implementation is modular. Modules 1–6 have been merged to `main`. Production hardening is currently being implemented on `feature/production-hardening`.
 
 ### Current verified implementation status
 
 The latest full backend test run passed:
 
-- **8 test suites**
-- **46 tests**
+- **9 test suites**
+- **51 tests**
 - **0 failed tests**
 
 The real notification flow has also been verified against PostgreSQL and Resend. A booking-created notification was persisted as `queued`, processed by the notification worker, successfully accepted by Resend, and persisted as `sent` with a provider message ID.
@@ -136,6 +136,7 @@ CrowdCast addresses these requirements through transaction-safe bookings, event-
 | Notification API | Implemented | Admin API |
 | Admin notification UI | Implemented | `/admin/notifications` admin-only monitoring page |
 | Production email domain | **Not completed** | Requires verified domain/sender |
+| Versioned database migrations | Implemented | Numbered SQL migrations + `schema_migrations` tracking |
 | Production-grade ML evaluation | **Not ready** | Dataset is currently too small |
 
 ---
@@ -234,9 +235,11 @@ The analytics endpoint is admin-only.
 
 ## Module 6 — Notifications & Visitor Communication
 
-Current branch:
+Merged to `main` in PR #8.
 
-`feature/module6-notifications`
+The current hardening branch is:
+
+`feature/production-hardening`
 
 Introduced:
 
@@ -1942,7 +1945,6 @@ Treat this document as a living engineering baseline. After each material remedi
 - Structured logging
 - Metrics
 - Alerts
-- Versioned migrations
 - Automated CI
 
 ## Phase C — ML maturity
@@ -2100,10 +2102,14 @@ The current engineering baseline was reviewed against the repository implementat
 - `server/src/workers/notificationWorker.js`
 - `server/src/services/notificationDeliveryService.js`
 - `server/src/services/notificationService.js`
+- `server/src/db/migrate.js`
+- `server/tests/migrations.test.js`
 
 ### Database
 
 - `database/schema.sql`
+- `database/migrations/001_initial_schema.sql`
+- `database/migrations/README.md`
 
 ### ML
 
@@ -2224,9 +2230,21 @@ The next engineering priority is not adding another unrelated feature. It is com
 Current verified result:
 
 ```
-Test Suites: 8 passed, 8 total
-Tests:       46 passed, 46 total
+Test Suites: 9 passed, 9 total
+Tests:       51 passed, 51 total
 ```
+
+### Database migration verification
+
+Verified against the development PostgreSQL database:
+
+```
+001_initial_schema.sql -> applied successfully
+Second migration run  -> database already up to date
+Migration tests       -> 5 passed
+```
+
+The versioned runner uses `schema_migrations`, PostgreSQL advisory locking, transactional application, and SHA-256 checksums. Applied migration files are treated as immutable.
 
 ### Frontend production build
 
