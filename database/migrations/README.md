@@ -1,0 +1,53 @@
+# CrowdCast database migrations
+
+Database schema changes are applied through numbered SQL migrations.
+
+## File naming
+
+Use:
+
+`NNN_description.sql`
+
+Example:
+
+`002_add_audit_logs.sql`
+
+Migration versions are immutable after they are applied. Create a new migration for every later schema change.
+
+## Runner behavior
+
+`server/src/db/migrate.js`:
+
+- creates the `schema_migrations` tracking table when needed
+- acquires a PostgreSQL advisory lock to prevent concurrent migration runners
+- applies pending migrations in version order
+- executes each migration inside a transaction
+- stores the migration version, name, and SHA-256 checksum
+- rejects edits to already-applied migrations
+- exits successfully when the database is already current
+
+The current baseline is:
+
+`001_initial_schema.sql`
+
+It contains the current CrowdCast schema so an existing database can be bootstrapped into the versioned migration system without destructive changes.
+
+## Run
+
+From the server directory:
+
+```powershell
+npm run migrate
+```
+
+Running the command again should report:
+
+```
+[Migrate] Database is already up to date.
+```
+
+## Rules
+
+Do not edit an applied migration. Add the next numbered migration instead.
+
+Keep `database/schema.sql` as the human-readable current schema reference; the migration directory is the authoritative change history.
