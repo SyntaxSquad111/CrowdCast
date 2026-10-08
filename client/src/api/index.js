@@ -85,4 +85,10 @@ export const analyticsApi = {
   getSummary: (from, to) => api.get('/analytics/summary', { params: { from, to } }),
 };
 
+export const notificationsApi = {
+  list: ({ status, limit } = {}) =>
+    api.get('/notifications', { params: { status, limit } }),
+  getStats: () => api.get('/notifications/stats'),
+};
+
 export default api;

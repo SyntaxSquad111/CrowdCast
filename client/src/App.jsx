@@ -14,6 +14,7 @@ import PredictionDashboard from './pages/PredictionDashboard';
 import Login from './pages/Login';
 import StaffDashboard from './pages/StaffDashboard';
 import AnalyticsDashboard from './pages/AnalyticsDashboard';
+import NotificationDashboard from './pages/NotificationDashboard';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import AdminRoute from './components/auth/AdminRoute';
 
@@ -35,6 +36,7 @@ export default function App() {
     <Route path="/staff/scanner" element={<ProtectedRoute><EntryExitScanner /></ProtectedRoute>} />
     <Route path="/staff/predictions" element={<ProtectedRoute><PredictionDashboard /></ProtectedRoute>} />
     <Route path="/admin/analytics" element={<AdminRoute><AnalyticsDashboard /></AdminRoute>} />
+    <Route path="/admin/notifications" element={<AdminRoute><NotificationDashboard /></AdminRoute>} />
     <Route path="*" element={<NotFound />} />
   </Routes><Footer /></div></BrowserRouter>;
 }

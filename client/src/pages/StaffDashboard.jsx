@@ -156,9 +156,14 @@ export default function StaffDashboard() {
               {authState?.organization_role || 'Staff'} · {authState?.organization_slug || 'CrowdCast'}
             </span>
             {authState?.organization_role === 'org:admin' ? (
-              <Link className="btn btn--secondary" to="/admin/analytics" style={{ marginLeft: 'var(--space-3)' }}>
-                Reports &amp; Analytics
-              </Link>
+              <span className="dashboard-admin-actions">
+                <Link className="btn btn--secondary" to="/admin/analytics">
+                  Reports &amp; Analytics
+                </Link>
+                <Link className="btn btn--secondary" to="/admin/notifications">
+                  Notification Center
+                </Link>
+              </span>
             ) : null}
           </div>
         </div>

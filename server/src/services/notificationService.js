@@ -1,0 +1,119 @@
+'use strict';
+
+const EVENT_CONFIG = {
+  booking_confirmed: {
+    subject: (booking) => `Science Express booking confirmed — ${booking.booking_ref}`,
+    message: (booking) => [
+      'Your Science Express visit has been successfully booked.',
+      `Visit date: ${booking.slot_date}`,
+      `Time slot: ${String(booking.slot_start_time).slice(0, 5)} – ${String(booking.slot_end_time).slice(0, 5)}`,
+      `Visitors: ${booking.visitor_count}`,
+      `Booking reference: ${booking.booking_ref}`,
+      `Confirmation code: ${booking.confirmation_code}`,
+    ].join('\n'),
+  },
+  booking_cancelled: {
+    subject: (booking) => `Science Express booking cancelled — ${booking.booking_ref}`,
+    message: (booking) => [
+      'Your Science Express booking has been cancelled.',
+      `Booking reference: ${booking.booking_ref}`,
+      `Confirmation code: ${booking.confirmation_code}`,
+    ].join('\n'),
+  },
+  booking_rescheduled: {
+    subject: (booking) => `Science Express booking rescheduled — ${booking.booking_ref}`,
+    message: (booking) => [
+      'Your Science Express booking has been moved to a new time slot.',
+      `Visit date: ${booking.slot_date}`,
+      `Time slot: ${String(booking.slot_start_time).slice(0, 5)} – ${String(booking.slot_end_time).slice(0, 5)}`,
+      `Booking reference: ${booking.booking_ref}`,
+      `Confirmation code: ${booking.confirmation_code}`,
+    ].join('\n'),
+  },
+};
+
+function getRecipientEmail(booking) {
+  return booking.visitor_email || booking.school_email || null;
+}
+
+async function queueBookingNotification(client, bookingId, eventType) {
+  if (process.env.NODE_ENV === 'test') return { skipped: true };
+
+  const config = EVENT_CONFIG[eventType];
+  if (!config) throw new Error(`Unsupported notification event type: ${eventType}`);
+
+  const result = await client.query(
+    `SELECT b.id, b.booking_ref, b.visitor_count, b.confirmation_code, b.updated_at,
+            s.date AS slot_date, s.start_time AS slot_start_time, s.end_time AS slot_end_time,
+            v.email AS visitor_email, sg.school_email
+       FROM bookings b
+       JOIN slots s ON s.id = b.slot_id
+       LEFT JOIN visitors v ON v.id = b.visitor_id
+       LEFT JOIN school_groups sg ON sg.id = b.school_group_id
+      WHERE b.id = $1`,
+    [bookingId]
+  );
+
+  if (!result.rows.length) throw new Error('Booking not found while creating notification.');
+
+  const booking = result.rows[0];
+  const recipientEmail = getRecipientEmail(booking);
+  if (!recipientEmail) return { skipped: true, reason: 'No recipient email.' };
+
+  const subject = config.subject(booking);
+  const bodyText = config.message(booking);
+  const updatedAt = booking.updated_at instanceof Date
+    ? booking.updated_at.toISOString()
+    : String(booking.updated_at || '');
+  const notificationKey = `${booking.id}:${eventType}:${updatedAt}`;
+
+  const inserted = await client.query(
+    `INSERT INTO notifications
+       (booking_id, channel, event_type, recipient_email, subject, body_text, status, attempts, notification_key)
+     VALUES ($1, 'email', $2, $3, $4, $5, 'queued', 0, $6)
+     ON CONFLICT (notification_key) DO NOTHING
+     RETURNING id, booking_id, event_type, recipient_email, subject, status, attempts, created_at`,
+    [booking.id, eventType, recipientEmail, subject, bodyText, notificationKey]
+  );
+
+  return inserted.rows.length ? { queued: true, notification: inserted.rows[0] } : { duplicate: true };
+}
+
+async function getNotificationStats(db) {
+  const { rows } = await db.query(
+    `SELECT COUNT(*)::INTEGER AS total,
+            COUNT(*) FILTER (WHERE status = 'queued')::INTEGER AS queued,
+            COUNT(*) FILTER (WHERE status = 'sent')::INTEGER AS sent,
+            COUNT(*) FILTER (WHERE status = 'failed')::INTEGER AS failed
+       FROM notifications`
+  );
+  return rows[0];
+}
+
+async function listNotifications(db, { status, limit = 50 } = {}) {
+  const values = [];
+  const conditions = [];
+
+  if (status) {
+    values.push(status);
+    conditions.push(`n.status = $${values.length}`);
+  }
+
+  values.push(Math.min(Math.max(Number(limit) || 50, 1), 100));
+
+  const { rows } = await db.query(
+    `SELECT n.id, n.booking_id, b.booking_ref, n.channel, n.event_type,
+            n.recipient_email, n.subject, n.body_text, n.status, n.attempts,
+            n.provider_message_id, n.last_error, n.created_at, n.sent_at, n.updated_at
+       FROM notifications n
+       LEFT JOIN bookings b ON b.id = n.booking_id
+       ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+      ORDER BY n.created_at DESC
+      LIMIT $${values.length}`,
+    values
+  );
+
+  return rows;
+}
+
+module.exports = { EVENT_CONFIG, queueBookingNotification, getNotificationStats, listNotifications };

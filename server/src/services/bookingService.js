@@ -3,6 +3,7 @@
 const db = require('../db/pool');
 const { generateBookingRef, generateConfirmationCode } = require('../utils/codeGenerator');
 const { refreshSlotStatus } = require('./slotService');
+const { queueBookingNotification } = require('./notificationService');
 
 /**
  * Full booking row with slot + visitor/school details joined.
@@ -28,7 +29,8 @@ const BOOKING_SELECT = `
     v.full_name     AS visitor_name,
     v.email         AS visitor_email,
     sg.coordinator_name AS school_coordinator,
-    sg.school_name
+    sg.school_name,
+    sg.school_email
   FROM bookings b
   JOIN slots s ON s.id = b.slot_id
   LEFT JOIN visitors v ON v.id = b.visitor_id
@@ -106,6 +108,7 @@ async function createBooking({ slot_id, visitor_count, booking_type, visitor_id,
 
     // Recompute and persist slot status
     await refreshSlotStatus(client, slot_id);
+    await queueBookingNotification(client, bookingResult.rows[0].id, 'booking_confirmed');
 
     await client.query('COMMIT');
     return bookingResult.rows[0];
@@ -186,6 +189,7 @@ async function cancelBooking(booking_ref) {
     );
 
     await refreshSlotStatus(client, booking.slot_id);
+    await queueBookingNotification(client, booking.id, 'booking_cancelled');
     await client.query('COMMIT');
     return updated.rows[0];
   } catch (err) {
@@ -285,6 +289,7 @@ async function rescheduleBooking(booking_ref, new_slot_id) {
     // Refresh statuses for both slots
     await refreshSlotStatus(client, oldSlotId);
     await refreshSlotStatus(client, new_slot_id);
+    await queueBookingNotification(client, booking.id, 'booking_rescheduled');
 
     await client.query('COMMIT');
     return updated.rows[0];
