@@ -5,7 +5,7 @@
 **Documentation date:** 08 October 2026  
 **Repository:** `mayank-kumar111/CrowdCast`  
 **Branch covered:** `feature/module6-notifications`  
-**Current branch head reviewed:** `6f31de970e3c657329d1e2d10783ece21a88706b`
+**Current implementation head reviewed before this documentation refresh:** `b7ab9358fc27b2e1be8065511b30232bc11c27f4`
 
 > This document is the engineering source of truth for the current CrowdCast implementation. It is intentionally written as an engineering/product readiness document rather than a marketing README. It records the architecture, business flows, implementation decisions, security model, database model, machine-learning pipeline, notification architecture, testing evidence, operating model, known limitations, and remaining work.
 
@@ -49,6 +49,15 @@ The latest full backend test run passed:
 The real notification flow has also been verified against PostgreSQL and Resend. A booking-created notification was persisted as `queued`, processed by the notification worker, successfully accepted by Resend, and persisted as `sent` with a provider message ID.
 
 These are local implementation verification results. They are **not production SLA or deliverability guarantees**.
+
+Additional current verification evidence:
+
+- FastAPI `/health` returned `status: ok` with `model_loaded: true`.
+- FastAPI `/predict` returned successful `200 OK` responses.
+- Express successfully consumed the ML prediction service; the prediction route returned normal `304` responses after successful prediction generation.
+- The React prediction dashboard was visually verified with the prediction card rendering correctly.
+- The frontend production build completed successfully with 414 modules transformed.
+- The build emitted a non-blocking warning that the main JavaScript chunk is larger than 500 kB after minification.
 
 ---
 
@@ -125,7 +134,7 @@ CrowdCast addresses these requirements through transaction-safe bookings, event-
 | Resend email delivery | Implemented | Module 6 |
 | Notification retries | Implemented | Module 6 |
 | Notification API | Implemented | Admin API |
-| Admin notification UI | **Not implemented yet** | Next planned step |
+| Admin notification UI | Implemented | `/admin/notifications` admin-only monitoring page |
 | Production email domain | **Not completed** | Requires verified domain/sender |
 | Production-grade ML evaluation | **Not ready** | Dataset is currently too small |
 
@@ -203,6 +212,10 @@ Role mapping:
 | `org:member` | Staff |
 | `org:admin` | Admin + Staff |
 
+### Local Arcjet development behavior
+
+Arcjet remains part of the request-security architecture. For local environments where the Arcjet decision service is not reachable, the server supports `ARCJET_ENABLED=false` so development traffic can proceed without the network-dependent Arcjet call. This switch is a local-development accommodation; it does not imply that Arcjet protection is disabled in production.
+
 ## Module 5 — Reports & Analytics
 
 Introduced:
@@ -238,6 +251,9 @@ Introduced:
 - Provider message IDs
 - Idempotency keys
 - Delivery tests
+- Admin Notification Center UI
+- Status filtering and refresh behavior
+- Delivery-log visibility for attempts, provider IDs, and failures
 
 Real end-to-end verification:
 
@@ -1903,18 +1919,22 @@ Treat this document as a living engineering baseline. After each material remedi
 - Reprocessing non-queued notification is skipped.
 - Idempotency key is stable for the notification record.
 - Real Resend delivery works.
+- Admin can open the Notification Center.
+- Notification totals and status counts are visible.
+- Admin can filter the delivery log by notification status.
+- Admin can refresh notification state without leaving the page.
+- The Notification Center displays booking reference, event type, recipient, attempts, provider ID, and last error where available.
 
 ---
 
 # 32. Future Roadmap
 
-## Phase A — Finish Module 6
+## Phase A — Operationalize Module 6
 
-- Admin notification monitoring page
-- Notification filtering
-- Failed-notification visibility
 - Retry/requeue operator action
 - Production sender domain
+- Production notification observability
+- Dedicated production worker topology
 
 ## Phase B — Reliability hardening
 
@@ -2145,10 +2165,15 @@ npm test -- --runInBand tests/notificationDelivery.test.js
 ## Run ML service
 
 ```powershell
-cd D:\Project\CrowdCast\ml
-python -m pip install -r requirements.txt
-cd ..
-python ml/api.py
+cd D:\Project\CrowdCast
+.\\ml\\.venv\\Scripts\\python.exe -m pip install -r .\\ml\\requirements.txt
+.\\ml\\.venv\\Scripts\\python.exe -m ml.api
+```
+
+Health check:
+
+```powershell
+curl.exe http://127.0.0.1:8000/health
 ```
 
 ## Verify database connectivity
@@ -2201,6 +2226,28 @@ Current verified result:
 ```
 Test Suites: 8 passed, 8 total
 Tests:       46 passed, 46 total
+```
+
+### Frontend production build
+
+Current verified result:
+
+```
+✓ 414 modules transformed.
+✓ built successfully with Vite 8.2.2
+```
+
+The build also reports that the main JavaScript chunk is larger than 500 kB after minification. This is a performance/code-splitting optimization item, not a build failure.
+
+### Runtime integration verification
+
+Current local verification:
+
+```
+FastAPI /health       -> 200, model_loaded=true
+FastAPI /predict      -> 200 OK
+Express prediction   -> successful response path
+Prediction dashboard  -> visually verified
 ```
 
 ### Notification unit tests
