@@ -66,7 +66,7 @@ The current model is an operational prototype. Statistical accuracy is not claim
 
 ### Module 6 — Notifications & Visitor Communication
 
-Current branch: feature/module6-notifications
+Module 6 is merged to `main`. Current hardening branch: `feature/production-hardening`.
 
 - Booking confirmation, cancellation, and reschedule events
 - PostgreSQL notification outbox
@@ -228,8 +228,8 @@ Important invariants are enforced with PostgreSQL constraints and indexes, inclu
 Current verified backend regression:
 
 ~~~text
-Test Suites: 8 passed, 8 total
-Tests:       46 passed, 46 total
+Test Suites: 9 passed, 9 total
+Tests:       51 passed, 51 total
 ~~~
 
 Notification delivery unit suite:
@@ -250,6 +250,8 @@ Frontend production verification has also completed successfully:
 
 The build reports a non-blocking main-chunk-size warning above 500 kB after minification; code splitting is a later performance optimization.
 
+Database migration verification has also completed successfully: the baseline migration applied once, a second run reported the database was already up to date, and the migration test suite passed.
+
 These are local development and integration results, not production SLA guarantees.
 
 ## Engineering readiness
@@ -268,7 +270,6 @@ These are local development and integration results, not production SLA guarante
 - Notification retry/requeue operator action
 - Production sender-domain configuration
 - Dedicated production worker topology
-- Versioned database migration strategy
 - Centralized observability and alerting
 - Larger attendance history for ML evaluation
 - Frontend bundle/code-splitting optimization
