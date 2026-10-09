@@ -5,6 +5,7 @@ const {
   getNotificationRuntimeConfig,
   processQueuedNotifications,
 } = require('../services/notificationDeliveryService');
+const workerMetrics = require('../services/notificationWorkerMetrics');
 
 async function runNotificationWorkerOnce({
   db = pool,
@@ -45,6 +46,7 @@ function startNotificationWorker({
   if (process.env.NODE_ENV === 'test') return null;
 
   const interval = Number(intervalMs) > 0 ? Number(intervalMs) : 15000;
+  workerMetrics.markWorkerStarted(interval);
 
   let stopped = false;
   let running = false;
@@ -54,10 +56,19 @@ function startNotificationWorker({
     if (stopped || running) return activeRun;
 
     running = true;
+    workerMetrics.recordRunStarted();
+    const startedAt = Date.now();
+
     activeRun = Promise.resolve()
       .then(() => runOnce())
+      .then((results) => {
+        workerMetrics.recordRunCompleted(results, Date.now() - startedAt);
+        return results;
+      })
       .catch((error) => {
+        workerMetrics.recordRunFailed(error, Date.now() - startedAt);
         logger.error('[NotificationWorker] Run failed:', error.message);
+        return [];
       })
       .finally(() => {
         running = false;
@@ -85,8 +96,10 @@ function startNotificationWorker({
       }
 
       stopped = true;
+      workerMetrics.markWorkerStopping();
       clearInterval(timer);
       await activeRun;
+      workerMetrics.markWorkerStopped();
       logger.log('[NotificationWorker] Stopped.');
     },
   };
