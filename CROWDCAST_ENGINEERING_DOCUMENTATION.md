@@ -4,8 +4,8 @@
 **Documentation baseline:** v1.0  
 **Documentation date:** 08 October 2026  
 **Repository:** `mayank-kumar111/CrowdCast`  
-**Branch covered:** `feature/production-hardening`  
-**Current implementation head reviewed:** `26c8535ca8d060e7e8c7bea000b41700ccddcf5d`
+**Branch covered:** `main`  
+**Current implementation head reviewed:** `f1613fbd92d52b3491494e084c7a2317f39cbdc2`
 
 > This document is the engineering source of truth for the current CrowdCast implementation. It is intentionally written as an engineering/product readiness document rather than a marketing README. It records the architecture, business flows, implementation decisions, security model, database model, machine-learning pipeline, notification architecture, testing evidence, operating model, known limitations, and remaining work.
 
@@ -42,8 +42,8 @@ The implementation is modular. Modules 1–6 have been merged to `main`. Product
 
 The latest full backend test run passed:
 
-- **9 test suites**
-- **51 tests**
+- **10 test suites**
+- **56 tests**
 - **0 failed tests**
 
 The real notification flow has also been verified against PostgreSQL and Resend. A booking-created notification was persisted as `queued`, processed by the notification worker, successfully accepted by Resend, and persisted as `sent` with a provider message ID.
@@ -1773,6 +1773,16 @@ Previous Vite builds reported large JavaScript chunks.
 
 ---
 
+## Automated CI
+
+A GitHub Actions workflow is defined on the CI hardening branch and is intended to become the repository's standard regression gate for `main`.
+
+Backend CI provisions PostgreSQL 16, installs Node.js 24 dependencies with `npm ci`, runs the versioned migration baseline, verifies a second migration is idempotent, and executes the full Jest/Supertest suite.
+
+Frontend CI installs Node.js 24 dependencies with `npm ci`, runs Oxlint, and performs the Vite production build.
+
+The workflow runs for pull requests targeting `main`, pushes to `main`, and manual dispatch. This provides automated regression coverage; it does not replace production integration, provider, load, or deployment verification.
+
 # 30. Engineering Readiness Assessment
 
 This section follows the same baseline-oriented style used in the project's Trip Planner engineering reviews: prioritize measurable implementation evidence over feature count.
@@ -1786,7 +1796,7 @@ This section follows the same baseline-oriented style used in the project's Trip
 | Security baseline | Good | Helmet + CORS + Arcjet + validation |
 | Notifications | Good prototype | Outbox + worker + retries + Resend verification |
 | ML maturity | Experimental | Pipeline exists, but data volume is currently limited |
-| Automated testing | Strong for current scope | 8 suites / 46 tests passing |
+| Automated testing | Strong for current scope | 10 suites / 56 tests passing locally; GitHub Actions validates the same regression on PRs and main pushes |
 | Production observability | Needs work | Mostly application logging |
 | Production deployment model | Needs work | Worker/migration/monitoring still need production hardening |
 | Admin notification UX | Not complete | API exists; UI is the next module increment |
@@ -1945,7 +1955,6 @@ Treat this document as a living engineering baseline. After each material remedi
 - Structured logging
 - Metrics
 - Alerts
-- Automated CI
 
 ## Phase C — ML maturity
 
