@@ -1,6 +1,7 @@
 'use strict';
 
 const {
+  shouldStartEmbeddedNotificationWorker,
   startNotificationWorker,
 } = require('../src/workers/notificationWorker');
 const workerMetrics = require('../src/services/notificationWorkerMetrics');
@@ -13,17 +14,43 @@ async function flushMicrotasks() {
 
 describe('Notification worker lifecycle', () => {
   const originalNodeEnv = process.env.NODE_ENV;
+  const originalWorkerEnabled = process.env.NOTIFICATION_WORKER_ENABLED;
 
   beforeEach(() => {
     process.env.NODE_ENV = 'development';
+    delete process.env.NOTIFICATION_WORKER_ENABLED;
     workerMetrics.resetNotificationWorkerMetrics();
     jest.useFakeTimers();
   });
 
   afterEach(() => {
     workerMetrics.resetNotificationWorkerMetrics();
+    if (originalWorkerEnabled === undefined) {
+      delete process.env.NOTIFICATION_WORKER_ENABLED;
+    } else {
+      process.env.NOTIFICATION_WORKER_ENABLED = originalWorkerEnabled;
+    }
     process.env.NODE_ENV = originalNodeEnv;
     jest.useRealTimers();
+  });
+
+
+  test('enables embedded worker by default outside production', () => {
+    process.env.NODE_ENV = 'development';
+    expect(shouldStartEmbeddedNotificationWorker()).toBe(true);
+
+    process.env.NODE_ENV = 'production';
+    expect(shouldStartEmbeddedNotificationWorker()).toBe(false);
+  });
+
+  test('honors an explicit worker enable/disable override', () => {
+    process.env.NODE_ENV = 'production';
+
+    process.env.NOTIFICATION_WORKER_ENABLED = 'true';
+    expect(shouldStartEmbeddedNotificationWorker()).toBe(true);
+
+    process.env.NOTIFICATION_WORKER_ENABLED = 'false';
+    expect(shouldStartEmbeddedNotificationWorker()).toBe(false);
   });
 
   test('does not overlap runs when a batch takes longer than the interval', async () => {

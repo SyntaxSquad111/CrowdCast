@@ -7,6 +7,12 @@ const {
 } = require('../services/notificationDeliveryService');
 const workerMetrics = require('../services/notificationWorkerMetrics');
 
+function shouldStartEmbeddedNotificationWorker() {
+  if (process.env.NOTIFICATION_WORKER_ENABLED === 'true') return true;
+  if (process.env.NOTIFICATION_WORKER_ENABLED === 'false') return false;
+  return process.env.NODE_ENV !== 'production';
+}
+
 async function runNotificationWorkerOnce({
   db = pool,
   sendFn,
@@ -135,6 +141,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  shouldStartEmbeddedNotificationWorker,
   runNotificationWorkerOnce,
   startNotificationWorker,
 };
