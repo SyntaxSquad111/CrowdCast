@@ -1743,11 +1743,11 @@ The Resend integration has been verified with a test recipient, but production s
 
 ## P1 — Worker deployment model
 
-The worker currently starts with the Express application process.
+The repository now supports a dedicated production worker process. In production, set `NOTIFICATION_WORKER_ENABLED=false` for the API process and run `npm run worker` as a separate process/deployment unit. Local development can continue using the embedded worker by leaving the flag unset.
 
-**Impact:** This is convenient for local development but is not the cleanest production scaling topology.
+**Impact:** API and notification processing can now scale and recover independently while sharing the same delivery service and PostgreSQL state.
 
-**Plan:** Extract a dedicated worker process or deployment unit that shares the same service library.
+**Operational requirement:** The deployment must run exactly one intended worker process per worker replica set; the API should not also run the embedded worker in production.
 
 ## P2 — Bootstrap-style database migration
 
@@ -1798,7 +1798,7 @@ This section follows the same baseline-oriented style used in the project's Trip
 | ML maturity | Experimental | Pipeline exists, but data volume is currently limited |
 | Automated testing | Strong for current scope | 10 suites / 56 tests passing locally; GitHub Actions validates the same regression on PRs and main pushes |
 | Production observability | Needs work | Mostly application logging |
-| Production deployment model | Needs work | Worker/migration/monitoring still need production hardening |
+| Production deployment model | Improved, not complete | Dedicated worker mode and versioned migrations exist; process-manager/deployment validation and centralized monitoring remain |
 | Admin notification UX | Not complete | API exists; UI is the next module increment |
 
 ## Current decision
@@ -1839,7 +1839,7 @@ This scorecard follows the same evidence-first baseline style used in the Trip P
 ### P0 — Required before production-scale rollout
 
 **P0-1 — Production worker topology**  
-The notification worker currently starts with the API process. Production deployment should use an independently managed worker process/service so API scaling and notification processing can scale and recover independently.
+**Implemented in the current hardening increment.** The API can disable the embedded worker with `NOTIFICATION_WORKER_ENABLED=false`, while the dedicated worker runs with `npm run worker`. Final production deployment still needs an actual process manager/deployment configuration and runtime validation.
 
 **P0-2 — Production email identity**  
 The Resend integration is verified with the provider test recipient. Production operation still requires a verified sending domain/address and corresponding production environment configuration.
@@ -1947,11 +1947,9 @@ Treat this document as a living engineering baseline. After each material remedi
 - Retry/requeue operator action
 - Production sender domain
 - Production notification observability
-- Dedicated production worker topology
 
 ## Phase B — Reliability hardening
 
-- Dedicated worker process
 - Structured logging
 - Metrics
 - Alerts
