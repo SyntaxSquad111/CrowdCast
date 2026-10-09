@@ -1,7 +1,7 @@
 'use strict';
 
 const { Router } = require('express');
-const { query } = require('express-validator');
+const { param, query } = require('express-validator');
 const controller = require('../controllers/notificationController');
 const { requireAdminAccess } = require('../middleware/auth');
 
@@ -21,5 +21,15 @@ router.get(
 
 router.get('/stats', requireAdminAccess, controller.getNotificationStats);
 router.get('/health', requireAdminAccess, controller.getNotificationHealth);
+
+router.post(
+  '/:notificationId/requeue',
+  requireAdminAccess,
+  [
+    param('notificationId').isInt({ min: 1 })
+      .withMessage('notificationId must be a positive integer.'),
+  ],
+  controller.requeueNotification
+);
 
 module.exports = router;

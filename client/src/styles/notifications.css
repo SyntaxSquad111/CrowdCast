@@ -73,6 +73,11 @@
   word-break: break-word;
 }
 
+.notification-table__action {
+  min-width: 110px;
+  white-space: nowrap;
+}
+
 .dashboard-admin-actions {
   display: inline-flex;
   gap: var(--space-3);

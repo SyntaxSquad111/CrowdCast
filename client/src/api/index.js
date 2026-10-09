@@ -89,6 +89,7 @@ export const notificationsApi = {
   list: ({ status, limit } = {}) =>
     api.get('/notifications', { params: { status, limit } }),
   getStats: () => api.get('/notifications/stats'),
+  requeue: (notificationId) => api.post(`/notifications/${notificationId}/requeue`),
 };
 
 export default api;

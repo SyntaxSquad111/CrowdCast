@@ -1,0 +1,96 @@
+'use strict';
+
+const { requeueFailedNotification } = require('../src/services/notificationService');
+
+function createFakeDb({ status = 'failed', exists = true } = {}) {
+  const state = {
+    status,
+    attempts: 3,
+    last_error: 'Provider failure',
+    provider_message_id: 'provider-123',
+    sent_at: new Date('2026-10-09T10:00:00.000Z'),
+  };
+
+  const client = {
+    async query(sql, params = []) {
+      const normalized = sql.replace(/\s+/g, ' ').trim().toUpperCase();
+
+      if (normalized === 'BEGIN' || normalized === 'COMMIT' || normalized === 'ROLLBACK') {
+        return { rows: [] };
+      }
+
+      if (normalized.startsWith('SELECT ID, STATUS FROM NOTIFICATIONS')) {
+        return {
+          rows: exists ? [{ id: params[0], status: state.status }] : [],
+        };
+      }
+
+      if (normalized.startsWith('UPDATE NOTIFICATIONS SET STATUS')) {
+        state.status = 'queued';
+        state.attempts = 0;
+        state.last_error = null;
+        state.provider_message_id = null;
+        state.sent_at = null;
+
+        return {
+          rows: [{
+            id: params[0],
+            booking_id: 55,
+            event_type: 'booking_confirmed',
+            recipient_email: 'test@example.com',
+            subject: 'Booking confirmed',
+            status: state.status,
+            attempts: state.attempts,
+            created_at: new Date('2026-10-09T09:00:00.000Z'),
+            updated_at: new Date('2026-10-09T10:05:00.000Z'),
+          }],
+        };
+      }
+
+      throw new Error('Unexpected SQL in fake DB: ' + normalized);
+    },
+    release: jest.fn(),
+  };
+
+  return {
+    state,
+    connect: jest.fn(async () => client),
+  };
+}
+
+describe('Notification requeue service', () => {
+  test('requeues a failed notification and resets the delivery attempt window', async () => {
+    const db = createFakeDb();
+
+    const result = await requeueFailedNotification(db, 55);
+
+    expect(result.notification).toMatchObject({
+      id: 55,
+      status: 'queued',
+      attempts: 0,
+    });
+    expect(db.state.status).toBe('queued');
+    expect(db.state.attempts).toBe(0);
+    expect(db.state.last_error).toBeNull();
+    expect(db.state.provider_message_id).toBeNull();
+    expect(db.state.sent_at).toBeNull();
+  });
+
+  test('returns notFound for an unknown notification', async () => {
+    const db = createFakeDb({ exists: false });
+
+    await expect(requeueFailedNotification(db, 999)).resolves.toEqual({
+      notFound: true,
+    });
+  });
+
+  test('does not requeue a notification that is not failed', async () => {
+    const db = createFakeDb({ status: 'sent' });
+
+    await expect(requeueFailedNotification(db, 55)).resolves.toEqual({
+      invalidStatus: 'sent',
+    });
+    expect(db.state.status).toBe('sent');
+    expect(db.state.attempts).toBe(3);
+  });
+});

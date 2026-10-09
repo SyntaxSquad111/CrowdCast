@@ -49,6 +49,7 @@ export default function NotificationDashboard() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [requeueingId, setRequeueingId] = useState(null);
   const [error, setError] = useState('');
 
   async function loadNotifications({ showSpinner = true } = {}) {
@@ -69,6 +70,20 @@ export default function NotificationDashboard() {
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  }
+
+  async function handleRequeue(notificationId) {
+    setRequeueingId(notificationId);
+    setError('');
+
+    try {
+      await notificationsApi.requeue(notificationId);
+      await loadNotifications({ showSpinner: false });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRequeueingId(null);
     }
   }
 
@@ -97,7 +112,7 @@ export default function NotificationDashboard() {
             <div className="dashboard-eyebrow">Administration</div>
             <h1 className="page-title">Notification Center</h1>
             <p className="dashboard-subtitle">
-              Monitor booking communication delivery, retries, and provider responses.
+              Monitor booking communication delivery, retries, provider responses, and operator requeues.
             </p>
           </div>
 
@@ -105,7 +120,7 @@ export default function NotificationDashboard() {
             className="btn btn--secondary"
             type="button"
             onClick={() => loadNotifications({ showSpinner: false })}
-            disabled={refreshing}
+            disabled={refreshing || requeueingId !== null}
           >
             {refreshing ? 'Refreshing…' : 'Refresh'}
           </button>
@@ -119,6 +134,7 @@ export default function NotificationDashboard() {
               className="form-input"
               value={status}
               onChange={(event) => setStatus(event.target.value)}
+              disabled={requeueingId !== null}
             >
               {STATUS_OPTIONS.map((option) => (
                 <option value={option.value} key={option.value || 'all'}>
@@ -151,7 +167,7 @@ export default function NotificationDashboard() {
             {failedNotifications.length ? (
               <section className="notification-warning">
                 <strong>{failedNotifications.length} failed notification(s) in the current view.</strong>
-                <span>Review the last error in the delivery table below.</span>
+                <span>Use Requeue to place a failed notification back in the delivery queue.</span>
               </section>
             ) : null}
 
@@ -178,6 +194,7 @@ export default function NotificationDashboard() {
                         <th>Attempts</th>
                         <th>Provider ID</th>
                         <th>Last error</th>
+                        <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -193,6 +210,20 @@ export default function NotificationDashboard() {
                           <td>{notification.attempts}</td>
                           <td className="notification-table__provider">{notification.provider_message_id || '—'}</td>
                           <td className="notification-table__error">{notification.last_error || '—'}</td>
+                          <td className="notification-table__action">
+                            {notification.status === 'failed' ? (
+                              <button
+                                className="btn btn--secondary"
+                                type="button"
+                                onClick={() => handleRequeue(notification.id)}
+                                disabled={requeueingId !== null}
+                              >
+                                {requeueingId === notification.id ? 'Requeueing…' : 'Requeue'}
+                              </button>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

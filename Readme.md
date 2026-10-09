@@ -77,8 +77,9 @@ Module 6 is merged to `main`. Current hardening branch: `feature/production-hard
 - Provider message IDs
 - Idempotency keys
 - Admin notification API
+- Admin notification requeue action
 
-The real booking → outbox → worker → Resend → sent flow has been verified locally. The dedicated Admin Notification Monitoring UI is implemented and verified, including delivery statistics, status filtering, refresh behavior, and delivery-log details.
+The real booking → outbox → worker → Resend → sent flow has been verified locally. The dedicated Admin Notification Monitoring UI is implemented and verified, including delivery statistics, status filtering, refresh behavior, delivery-log details, and a failed-notification requeue action.
 
 
 ### Notification worker deployment model
@@ -218,6 +219,7 @@ Default local services:
 | GET | /api/notifications | Notification list |
 | GET | /api/notifications/stats | Notification statistics |
 | GET | /api/notifications/health | Notification operational health |
+| POST | /api/notifications/:notificationId/requeue | Requeue a failed notification |
 
 ## Database model
 
@@ -234,11 +236,11 @@ Important invariants are enforced with PostgreSQL constraints and indexes, inclu
 
 ## Testing baseline
 
-Current verified backend regression:
+Current verified backend regression on `feature/notification-requeue`:
 
 ~~~text
-Test Suites: 10 passed, 10 total
-Tests:       56 passed, 56 total
+Test Suites: 11 passed, 11 total
+Tests:       65 passed, 65 total
 ~~~
 
 Notification delivery unit suite:
@@ -246,6 +248,13 @@ Notification delivery unit suite:
 ~~~text
 Test Suites: 1 passed, 1 total
 Tests:       5 passed, 5 total
+~~~
+
+Notification requeue service and API coverage:
+
+~~~text
+Notification service: 3 requeue tests
+Notifications API: 8 tests
 ~~~
 
 Real integration verification has also confirmed the booking → queued notification → worker → Resend → sent flow with a persisted provider message ID.
@@ -285,7 +294,6 @@ These are local development and integration results, not production SLA guarante
 
 ### Current gaps
 
-- Notification retry/requeue operator action
 - Production sender-domain configuration
 - Centralized observability and alerting
 - Larger attendance history for ML evaluation

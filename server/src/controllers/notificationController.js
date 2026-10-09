@@ -40,8 +40,37 @@ const getNotificationHealth = asyncHandler(async (req, res) => {
   });
 });
 
+const requeueNotification = asyncHandler(async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(422).json({ success: false, errors: errors.array() });
+
+  const notificationId = Number(req.params.notificationId);
+  const result = await notificationService.requeueFailedNotification(db, notificationId);
+
+  if (result.notFound) {
+    return res.status(404).json({
+      success: false,
+      message: 'Notification not found.',
+    });
+  }
+
+  if (result.invalidStatus) {
+    return res.status(409).json({
+      success: false,
+      message: `Only failed notifications can be requeued. Current status is "${result.invalidStatus}".`,
+    });
+  }
+
+  res.json({
+    success: true,
+    message: 'Notification requeued for delivery.',
+    data: result.notification,
+  });
+});
+
 module.exports = {
   listNotifications,
   getNotificationStats,
   getNotificationHealth,
+  requeueNotification,
 };
