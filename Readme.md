@@ -236,11 +236,11 @@ Important invariants are enforced with PostgreSQL constraints and indexes, inclu
 
 ## Testing baseline
 
-Current verified backend regression:
+Current verified backend regression on `feature/notification-requeue`:
 
 ~~~text
-Test Suites: 10 passed, 10 total
-Tests:       56 passed, 56 total
+Test Suites: 11 passed, 11 total
+Tests:       65 passed, 65 total
 ~~~
 
 Notification delivery unit suite:
@@ -248,6 +248,13 @@ Notification delivery unit suite:
 ~~~text
 Test Suites: 1 passed, 1 total
 Tests:       5 passed, 5 total
+~~~
+
+Notification requeue service and API coverage:
+
+~~~text
+Notification service: 3 requeue tests
+Notifications API: 8 tests
 ~~~
 
 Real integration verification has also confirmed the booking → queued notification → worker → Resend → sent flow with a persisted provider message ID.
