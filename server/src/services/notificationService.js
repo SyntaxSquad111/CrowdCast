@@ -141,10 +141,58 @@ async function listNotifications(db, { status, limit = 50 } = {}) {
   return rows;
 }
 
+async function requeueFailedNotification(db, notificationId) {
+  const client = await db.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const { rows } = await client.query(
+      'SELECT id, status FROM notifications WHERE id = $1 FOR UPDATE',
+      [notificationId]
+    );
+
+    if (!rows.length) {
+      await client.query('COMMIT');
+      return { notFound: true };
+    }
+
+    const notification = rows[0];
+
+    if (notification.status !== 'failed') {
+      await client.query('COMMIT');
+      return { invalidStatus: notification.status };
+    }
+
+    const { rows: updatedRows } = await client.query(
+      'UPDATE notifications ' +
+      'SET status = \'queued\', attempts = 0, last_error = NULL, ' +
+      'provider_message_id = NULL, sent_at = NULL ' +
+      'WHERE id = $1 ' +
+      'RETURNING id, booking_id, event_type, recipient_email, subject, status, attempts, created_at, updated_at',
+      [notificationId]
+    );
+
+    await client.query('COMMIT');
+
+    return { notification: updatedRows[0] };
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // Preserve the original error.
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   EVENT_CONFIG,
   queueBookingNotification,
   getNotificationStats,
   getNotificationOperationalHealth,
   listNotifications,
+  requeueFailedNotification,
 };
