@@ -72,12 +72,20 @@ Module 6 is merged to `main`. Current hardening branch: `feature/production-hard
 - PostgreSQL notification outbox
 - Resend email integration
 - Notification worker
+- Dedicated production worker mode
 - Bounded retry handling
 - Provider message IDs
 - Idempotency keys
 - Admin notification API
 
 The real booking → outbox → worker → Resend → sent flow has been verified locally. The dedicated Admin Notification Monitoring UI is implemented and verified, including delivery statistics, status filtering, refresh behavior, and delivery-log details.
+
+
+### Notification worker deployment model
+
+For local development, leaving `NOTIFICATION_WORKER_ENABLED` unset keeps the worker embedded in the API process.
+
+For production, run the API with `NOTIFICATION_WORKER_ENABLED=false` and run the dedicated worker separately with `npm run worker` from `server/`. This separates API scaling and worker processing while keeping the same notification delivery service and database.
 
 ## Architecture
 
@@ -279,7 +287,6 @@ These are local development and integration results, not production SLA guarante
 
 - Notification retry/requeue operator action
 - Production sender-domain configuration
-- Dedicated production worker topology
 - Centralized observability and alerting
 - Larger attendance history for ML evaluation
 - Frontend bundle/code-splitting optimization
