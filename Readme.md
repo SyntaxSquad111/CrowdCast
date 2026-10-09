@@ -209,6 +209,7 @@ Default local services:
 | GET | /api/analytics/summary | Analytics |
 | GET | /api/notifications | Notification list |
 | GET | /api/notifications/stats | Notification statistics |
+| GET | /api/notifications/health | Notification operational health |
 
 ## Database model
 
@@ -228,8 +229,8 @@ Important invariants are enforced with PostgreSQL constraints and indexes, inclu
 Current verified backend regression:
 
 ~~~text
-Test Suites: 9 passed, 9 total
-Tests:       51 passed, 51 total
+Test Suites: 10 passed, 10 total
+Tests:       56 passed, 56 total
 ~~~
 
 Notification delivery unit suite:
@@ -250,6 +251,14 @@ Frontend production verification has also completed successfully:
 
 The build reports a non-blocking main-chunk-size warning above 500 kB after minification; code splitting is a later performance optimization.
 
+### Automated CI
+
+GitHub Actions now runs the backend and frontend regression checks automatically for pull requests targeting `main` and pushes to `main`.
+
+Backend CI provisions PostgreSQL 16, runs the versioned migrations twice to verify idempotency, then executes the full Jest/Supertest suite.
+
+Frontend CI installs dependencies, runs Oxlint, and performs the Vite production build.
+
 Database migration verification has also completed successfully: the baseline migration applied once, a second run reported the database was already up to date, and the migration test suite passed.
 
 These are local development and integration results, not production SLA guarantees.
@@ -263,6 +272,7 @@ These are local development and integration results, not production SLA guarante
 - Backend RBAC
 - External-provider isolation
 - Automated regression coverage
+- GitHub Actions CI for backend and frontend validation
 - Notification retries and provider state tracking
 
 ### Current gaps
