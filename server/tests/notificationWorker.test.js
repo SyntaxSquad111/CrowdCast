@@ -3,6 +3,7 @@
 const {
   startNotificationWorker,
 } = require('../src/workers/notificationWorker');
+const workerMetrics = require('../src/services/notificationWorkerMetrics');
 
 async function flushMicrotasks() {
   for (let index = 0; index < 5; index += 1) {
@@ -15,10 +16,12 @@ describe('Notification worker lifecycle', () => {
 
   beforeEach(() => {
     process.env.NODE_ENV = 'development';
+    workerMetrics.resetNotificationWorkerMetrics();
     jest.useFakeTimers();
   });
 
   afterEach(() => {
+    workerMetrics.resetNotificationWorkerMetrics();
     process.env.NODE_ENV = originalNodeEnv;
     jest.useRealTimers();
   });
@@ -52,6 +55,10 @@ describe('Notification worker lifecycle', () => {
     await flushMicrotasks();
     expect(runOnce).toHaveBeenCalledTimes(1);
     expect(calls).toBe(1);
+
+    const runningMetrics = workerMetrics.getNotificationWorkerMetrics();
+    expect(runningMetrics.status).toBe('running');
+    expect(runningMetrics.totalRuns).toBe(0);
 
     jest.advanceTimersByTime(5000);
     await flushMicrotasks();
@@ -100,6 +107,7 @@ describe('Notification worker lifecycle', () => {
 
     expect(stopped).toBe(true);
     expect(logger.log).toHaveBeenCalledWith('[NotificationWorker] Stopped.');
+    expect(workerMetrics.getNotificationWorkerMetrics().status).toBe('stopped');
   });
 
   test('logs run failures without terminating the worker', async () => {
@@ -122,10 +130,55 @@ describe('Notification worker lifecycle', () => {
       'temporary database failure'
     );
 
+    const failedMetrics = workerMetrics.getNotificationWorkerMetrics();
+    expect(failedMetrics.lastRunStatus).toBe('error');
+    expect(failedMetrics.lastError).toBe('temporary database failure');
+    expect(failedMetrics.consecutiveFailures).toBe(1);
+    expect(failedMetrics.totalRuns).toBe(1);
+
     jest.advanceTimersByTime(1000);
     await flushMicrotasks();
 
     expect(runOnce).toHaveBeenCalledTimes(2);
+    expect(workerMetrics.getNotificationWorkerMetrics().consecutiveFailures).toBe(0);
+
+    await worker.stop();
+  });
+
+  test('records successful batch metrics', async () => {
+    const logger = { log: jest.fn(), error: jest.fn() };
+    const runOnce = jest.fn().mockResolvedValue([
+      { status: 'sent', notificationId: 1 },
+      { status: 'queued', notificationId: 2, attempts: 1 },
+      { status: 'failed', notificationId: 3, attempts: 3 },
+      { status: 'skipped', notificationId: 4 },
+    ]);
+
+    const worker = startNotificationWorker({
+      intervalMs: 1000,
+      runOnce,
+      logger,
+      unrefTimer: false,
+    });
+
+    await flushMicrotasks();
+
+    const metrics = workerMetrics.getNotificationWorkerMetrics();
+    expect(metrics.lastRunStatus).toBe('success');
+    expect(metrics.lastRunProcessed).toBe(4);
+    expect(metrics.lastRunSummary).toEqual({
+      sent: 1,
+      queued: 1,
+      failed: 1,
+      skipped: 1,
+    });
+    expect(metrics.totalRuns).toBe(1);
+    expect(metrics.totalProcessed).toBe(4);
+    expect(metrics.totalSent).toBe(1);
+    expect(metrics.totalQueued).toBe(1);
+    expect(metrics.totalFailed).toBe(1);
+    expect(metrics.totalSkipped).toBe(1);
+    expect(metrics.lastRunDurationMs).toEqual(expect.any(Number));
 
     await worker.stop();
   });
