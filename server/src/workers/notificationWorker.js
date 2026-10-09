@@ -94,8 +94,12 @@ function startNotificationWorker({
 
 if (require.main === module) {
   const worker = startNotificationWorker({ unrefTimer: false });
+  let shuttingDown = false;
 
   const shutdown = async (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+
     console.log('[NotificationWorker] Shutdown signal received:', signal);
 
     try {
