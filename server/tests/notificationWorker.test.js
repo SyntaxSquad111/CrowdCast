@@ -4,6 +4,12 @@ const {
   startNotificationWorker,
 } = require('../src/workers/notificationWorker');
 
+async function flushMicrotasks() {
+  for (let index = 0; index < 5; index += 1) {
+    await Promise.resolve();
+  }
+}
+
 describe('Notification worker lifecycle', () => {
   const originalNodeEnv = process.env.NODE_ENV;
 
@@ -43,12 +49,12 @@ describe('Notification worker lifecycle', () => {
       unrefTimer: false,
     });
 
-    await Promise.resolve();
+    await flushMicrotasks();
     expect(runOnce).toHaveBeenCalledTimes(1);
     expect(calls).toBe(1);
 
     jest.advanceTimersByTime(5000);
-    await Promise.resolve();
+    await flushMicrotasks();
 
     expect(runOnce).toHaveBeenCalledTimes(1);
     expect(calls).toBe(1);
@@ -79,7 +85,7 @@ describe('Notification worker lifecycle', () => {
       unrefTimer: false,
     });
 
-    await Promise.resolve();
+    await flushMicrotasks();
 
     let stopped = false;
     const stopPromise = worker.stop().then(() => {
@@ -109,8 +115,7 @@ describe('Notification worker lifecycle', () => {
       unrefTimer: false,
     });
 
-    await Promise.resolve();
-    await Promise.resolve();
+    await flushMicrotasks();
 
     expect(logger.error).toHaveBeenCalledWith(
       '[NotificationWorker] Run failed:',
@@ -118,7 +123,7 @@ describe('Notification worker lifecycle', () => {
     );
 
     jest.advanceTimersByTime(1000);
-    await Promise.resolve();
+    await flushMicrotasks();
 
     expect(runOnce).toHaveBeenCalledTimes(2);
 
