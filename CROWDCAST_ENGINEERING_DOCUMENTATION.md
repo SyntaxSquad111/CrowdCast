@@ -2,10 +2,10 @@
 ## Engineering, Product & Operational Documentation
 
 **Documentation baseline:** v1.0  
-**Documentation date:** 08 October 2026  
+**Documentation date:** 09 October 2026  
 **Repository:** `mayank-kumar111/CrowdCast`  
 **Branch covered:** `main`  
-**Current implementation head reviewed:** `f1613fbd92d52b3491494e084c7a2317f39cbdc2`
+**Current implementation head reviewed:** `d90d375fddd3a1d11a8bab5fbb642b62c93c36d6`
 
 > This document is the engineering source of truth for the current CrowdCast implementation. It is intentionally written as an engineering/product readiness document rather than a marketing README. It records the architecture, business flows, implementation decisions, security model, database model, machine-learning pipeline, notification architecture, testing evidence, operating model, known limitations, and remaining work.
 
@@ -134,6 +134,7 @@ CrowdCast addresses these requirements through transaction-safe bookings, event-
 | Resend email delivery | Implemented | Module 6 |
 | Notification retries | Implemented | Module 6 |
 | Notification API | Implemented | Admin API |
+| Notification requeue action | Implemented on hardening branch | Admin-only failed-notification requeue endpoint and Notification Center action |
 | Admin notification UI | Implemented | `/admin/notifications` admin-only monitoring page |
 | Production email domain | **Not completed** | Requires verified domain/sender |
 | Versioned database migrations | Implemented | Numbered SQL migrations + `schema_migrations` tracking |
@@ -1811,13 +1812,11 @@ The current implementation is suitable for continued development, demonstrations
 
 Before production-scale deployment, the project should complete:
 
-1. Notification administration UI
-2. Production email sender/domain verification
-3. Larger ML history and actual model evaluation
-4. Dedicated worker/process deployment
-5. Versioned database migration strategy
-6. Centralized observability and alerting
-7. Production load/concurrency testing
+1. Production email sender/domain verification
+2. Larger ML history and actual model evaluation
+3. Actual process-manager/deployment validation for API + dedicated worker
+4. Centralized observability and alerting
+5. Production load/concurrency testing
 
 ---
 
@@ -1849,16 +1848,13 @@ Add centralized logs, application error tracking, worker health metrics, notific
 
 ### P1 — Important stabilization work
 
-**P1-1 — Versioned migrations**  
-Replace the consolidated schema bootstrap approach with ordered, reviewable migrations.
-
-**P1-2 — ML evaluation baseline**  
+**P1-1 — ML evaluation baseline**  
 Collect additional observed attendance history and evaluate the model with a holdout/temporal validation strategy before using predictions as operational planning metrics.
 
-**P1-3 — Admin notification UI**  
-Expose queue health, sent/failed messages, attempts, timestamps, and operator actions through the application instead of requiring API-level inspection.
+**P1-2 — Admin notification UI**  
+**Implemented.** The Notification Center exposes queue statistics, delivery status filtering, delivery details, and failed-notification requeue actions.
 
-**P1-4 — Load and concurrency testing**  
+**P1-3 — Load and concurrency testing**  
 Explicitly test concurrent booking attempts, scanner bursts, analytics queries, and worker processing under realistic load.
 
 ### Re-grading rule
@@ -1937,6 +1933,8 @@ Treat this document as a living engineering baseline. After each material remedi
 - Admin can filter the delivery log by notification status.
 - Admin can refresh notification state without leaving the page.
 - The Notification Center displays booking reference, event type, recipient, attempts, provider ID, and last error where available.
+- Admin can requeue a failed notification and the next worker cycle can attempt delivery again.
+- Sent and queued notifications cannot be manually requeued.
 
 ---
 
@@ -1944,7 +1942,6 @@ Treat this document as a living engineering baseline. After each material remedi
 
 ## Phase A — Operationalize Module 6
 
-- Retry/requeue operator action
 - Production sender domain
 - Production notification observability
 
