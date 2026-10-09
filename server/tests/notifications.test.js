@@ -10,6 +10,7 @@ jest.mock('../src/services/notificationService', () => ({
   listNotifications: jest.fn(),
   getNotificationStats: jest.fn(),
   getNotificationOperationalHealth: jest.fn(),
+  requeueFailedNotification: jest.fn(),
 }));
 
 jest.mock('../src/services/notificationWorkerMetrics', () => ({
@@ -94,6 +95,61 @@ describe('Notifications API', () => {
     expect(res.body.data.process.pid).toBe(process.pid);
     expect(notificationService.getNotificationOperationalHealth).toHaveBeenCalledWith(expect.anything());
     expect(workerMetrics.getNotificationWorkerMetrics).toHaveBeenCalledTimes(1);
+  });
+
+  test('requeues a failed notification', async () => {
+    notificationService.requeueFailedNotification.mockResolvedValue({
+      notification: {
+        id: 17,
+        status: 'queued',
+        attempts: 0,
+        event_type: 'booking_confirmed',
+      },
+    });
+
+    const res = await request(app).post('/api/notifications/17/requeue');
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.status).toBe('queued');
+    expect(res.body.data.attempts).toBe(0);
+    expect(notificationService.requeueFailedNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      17
+    );
+  });
+
+  test('returns 404 when requeue target does not exist', async () => {
+    notificationService.requeueFailedNotification.mockResolvedValue({ notFound: true });
+
+    const res = await request(app).post('/api/notifications/999999/requeue');
+
+    expect(res.status).toBe(404);
+    expect(res.body.success).toBe(false);
+    expect(notificationService.requeueFailedNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      999999
+    );
+  });
+
+  test('rejects requeueing a notification that is not failed', async () => {
+    notificationService.requeueFailedNotification.mockResolvedValue({
+      invalidStatus: 'sent',
+    });
+
+    const res = await request(app).post('/api/notifications/18/requeue');
+
+    expect(res.status).toBe(409);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toContain('Only failed notifications can be requeued');
+  });
+
+  test('rejects an invalid requeue notification id', async () => {
+    const res = await request(app).post('/api/notifications/not-a-number/requeue');
+
+    expect(res.status).toBe(422);
+    expect(res.body.success).toBe(false);
+    expect(notificationService.requeueFailedNotification).not.toHaveBeenCalled();
   });
 
   test('rejects invalid filters', async () => {
