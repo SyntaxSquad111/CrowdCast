@@ -77,8 +77,9 @@ Module 6 is merged to `main`. Current hardening branch: `feature/production-hard
 - Provider message IDs
 - Idempotency keys
 - Admin notification API
+- Admin notification requeue action
 
-The real booking → outbox → worker → Resend → sent flow has been verified locally. The dedicated Admin Notification Monitoring UI is implemented and verified, including delivery statistics, status filtering, refresh behavior, and delivery-log details.
+The real booking → outbox → worker → Resend → sent flow has been verified locally. The dedicated Admin Notification Monitoring UI is implemented and verified, including delivery statistics, status filtering, refresh behavior, delivery-log details, and a failed-notification requeue action.
 
 
 ### Notification worker deployment model
@@ -218,6 +219,7 @@ Default local services:
 | GET | /api/notifications | Notification list |
 | GET | /api/notifications/stats | Notification statistics |
 | GET | /api/notifications/health | Notification operational health |
+| POST | /api/notifications/:notificationId/requeue | Requeue a failed notification |
 
 ## Database model
 
@@ -285,7 +287,6 @@ These are local development and integration results, not production SLA guarante
 
 ### Current gaps
 
-- Notification retry/requeue operator action
 - Production sender-domain configuration
 - Centralized observability and alerting
 - Larger attendance history for ML evaluation
