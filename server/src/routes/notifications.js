@@ -20,5 +20,6 @@ router.get(
 );
 
 router.get('/stats', requireAdminAccess, controller.getNotificationStats);
+router.get('/health', requireAdminAccess, controller.getNotificationHealth);
 
 module.exports = router;

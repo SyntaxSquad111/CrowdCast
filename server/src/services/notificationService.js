@@ -90,6 +90,31 @@ async function getNotificationStats(db) {
   return rows[0];
 }
 
+async function getNotificationOperationalHealth(db) {
+  const { rows } = await db.query(
+    `SELECT COUNT(*)::INTEGER AS total,
+            COUNT(*) FILTER (WHERE status = 'queued')::INTEGER AS queued,
+            COUNT(*) FILTER (WHERE status = 'sent')::INTEGER AS sent,
+            COUNT(*) FILTER (WHERE status = 'failed')::INTEGER AS failed,
+            MIN(created_at) FILTER (WHERE status = 'queued') AS oldest_queued_at,
+            MAX(sent_at) AS latest_sent_at,
+            MAX(updated_at) AS latest_updated_at
+       FROM notifications`
+  );
+
+  const queue = rows[0] || {
+    total: 0,
+    queued: 0,
+    sent: 0,
+    failed: 0,
+    oldest_queued_at: null,
+    latest_sent_at: null,
+    latest_updated_at: null,
+  };
+
+  return queue;
+}
+
 async function listNotifications(db, { status, limit = 50 } = {}) {
   const values = [];
   const conditions = [];
@@ -116,4 +141,10 @@ async function listNotifications(db, { status, limit = 50 } = {}) {
   return rows;
 }
 
-module.exports = { EVENT_CONFIG, queueBookingNotification, getNotificationStats, listNotifications };
+module.exports = {
+  EVENT_CONFIG,
+  queueBookingNotification,
+  getNotificationStats,
+  getNotificationOperationalHealth,
+  listNotifications,
+};
