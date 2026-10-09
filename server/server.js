@@ -12,7 +12,10 @@ const authRouter = require('./src/routes/auth');
 const dashboardRouter = require('./src/routes/dashboard');
 const analyticsRouter = require('./src/routes/analytics');
 const notificationsRouter = require('./src/routes/notifications');
-const { startNotificationWorker } = require('./src/workers/notificationWorker');
+const {
+  shouldStartEmbeddedNotificationWorker,
+  startNotificationWorker,
+} = require('./src/workers/notificationWorker');
 
 const slotsRouter = require('./src/routes/slots');
 const visitorsRouter = require('./src/routes/visitors');
@@ -65,7 +68,12 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 if (require.main === module) {
-  const worker = startNotificationWorker();
+  const embeddedWorkerEnabled = shouldStartEmbeddedNotificationWorker();
+  const worker = embeddedWorkerEnabled ? startNotificationWorker() : null;
+
+  if (!embeddedWorkerEnabled) {
+    console.log('[Server] Notification worker is disabled in this API process. Start it separately with `npm run worker`.');
+  }
 
   const server = app.listen(PORT, () => {
     console.log(`[Server] Science Express API running on http://localhost:${PORT}`);
