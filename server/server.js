@@ -81,12 +81,16 @@ if (require.main === module) {
     console.log(`[Server] Shutdown signal received: ${signal}`);
 
     try {
-      await worker?.stop();
-
-      await new Promise((resolve) => {
-        server.close(() => resolve());
+      // Stop accepting new HTTP requests first so in-flight requests can
+      // finish before the shared PostgreSQL pool is closed.
+      await new Promise((resolve, reject) => {
+        server.close((error) => {
+          if (error) reject(error);
+          else resolve();
+        });
       });
 
+      await worker?.stop();
       await pool.end();
 
       console.log('[Server] Shutdown complete.');
