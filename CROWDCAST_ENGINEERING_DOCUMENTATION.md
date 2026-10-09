@@ -1799,7 +1799,7 @@ This section follows the same baseline-oriented style used in the project's Trip
 | Automated testing | Strong for current scope | 10 suites / 56 tests passing locally; GitHub Actions validates the same regression on PRs and main pushes |
 | Production observability | Needs work | Mostly application logging |
 | Production deployment model | Improved, not complete | Dedicated worker mode and versioned migrations exist; process-manager/deployment validation and centralized monitoring remain |
-| Admin notification UX | Not complete | API exists; UI is the next module increment |
+| Admin notification UX | Implemented | Admin Notification Center UI is implemented and verified |
 
 ## Current decision
 
