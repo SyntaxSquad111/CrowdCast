@@ -14,7 +14,10 @@ async function requestPrediction(features) {
   try {
     const response = await fetch(`${getMlApiUrl()}/predict`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(process.env.ML_API_KEY ? { 'X-ML-API-Key': process.env.ML_API_KEY } : {}),
+      },
       body: JSON.stringify(features),
       signal: controller.signal,
     });
