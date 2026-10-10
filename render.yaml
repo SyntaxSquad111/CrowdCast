@@ -23,7 +23,10 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: CLIENT_URL
-        sync: false
+        fromService:
+          name: crowdcast-client
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: CLERK_SECRET_KEY
         sync: false
       - key: ARCJET_KEY
