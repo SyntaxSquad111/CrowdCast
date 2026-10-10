@@ -2,10 +2,10 @@
 ## Engineering, Product & Operational Documentation
 
 **Documentation baseline:** v1.0  
-**Documentation date:** 09 October 2026  
+**Documentation date:** 10 October 2026  
 **Repository:** `mayank-kumar111/CrowdCast`  
 **Branch covered:** `main`  
-**Current implementation head reviewed:** `d90d375fddd3a1d11a8bab5fbb642b62c93c36d6`
+**Current implementation head reviewed:** `a83945683a0741cf3883a5bd65a738b32cec6cff`
 
 > This document is the engineering source of truth for the current CrowdCast implementation. It is intentionally written as an engineering/product readiness document rather than a marketing README. It records the architecture, business flows, implementation decisions, security model, database model, machine-learning pipeline, notification architecture, testing evidence, operating model, known limitations, and remaining work.
 
@@ -136,6 +136,7 @@ CrowdCast addresses these requirements through transaction-safe bookings, event-
 | Notification API | Implemented | Admin API |
 | Notification requeue action | Implemented on hardening branch | Admin-only failed-notification requeue endpoint and Notification Center action |
 | Admin notification UI | Implemented | `/admin/notifications` admin-only monitoring page |
+| Render deployment blueprint | Implemented on hardening branch | API + ML web services, dedicated notification worker, static frontend, health checks, version pinning, and environment wiring |
 | Production email domain | **Not completed** | Requires verified domain/sender |
 | Versioned database migrations | Implemented | Numbered SQL migrations + `schema_migrations` tracking |
 | Production-grade ML evaluation | **Not ready** | Dataset is currently too small |
@@ -1812,9 +1813,9 @@ The current implementation is suitable for continued development, demonstrations
 
 Before production-scale deployment, the project should complete:
 
-1. Production email sender/domain verification
-2. Larger ML history and actual model evaluation
-3. Actual process-manager/deployment validation for API + dedicated worker
+1. Render deployment creation and runtime validation
+2. Production email sender/domain verification
+3. Larger ML history and actual model evaluation
 4. Centralized observability and alerting
 5. Production load/concurrency testing
 
@@ -1840,10 +1841,13 @@ This scorecard follows the same evidence-first baseline style used in the Trip P
 **P0-1 — Production worker topology**  
 **Implemented in the current hardening increment.** The API can disable the embedded worker with `NOTIFICATION_WORKER_ENABLED=false`, while the dedicated worker runs with `npm run worker`. Final production deployment still needs an actual process manager/deployment configuration and runtime validation.
 
-**P0-2 — Production email identity**  
+**P0-2 — Render deployment validation**  
+**Implemented in the current hardening increment.** A Render Blueprint now defines the API, ML service, dedicated notification worker, and static frontend, including health checks and production-oriented environment wiring. The deployment must still be created in the Render account and runtime-validated.
+
+**P0-3 — Production email identity**  
 The Resend integration is verified with the provider test recipient. Production operation still requires a verified sending domain/address and corresponding production environment configuration.
 
-**P0-3 — Operational observability**  
+**P0-4 — Operational observability**  
 Add centralized logs, application error tracking, worker health metrics, notification failure alerts, and database connection monitoring before production-scale use.
 
 ### P1 — Important stabilization work

@@ -75,7 +75,7 @@ if (require.main === module) {
     console.log('[Server] Notification worker is disabled in this API process. Start it separately with `npm run worker`.');
   }
 
-  const server = app.listen(PORT, () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`[Server] Science Express API running on http://localhost:${PORT}`);
     console.log(`[Server] Environment: ${process.env.NODE_ENV || 'development'}`);
   });

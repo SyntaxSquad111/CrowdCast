@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from ml.scripts.predict import DEFAULT_MODEL, predict
@@ -34,8 +35,15 @@ def health() -> dict[str, str | bool]:
 
 
 @app.post("/predict")
-def predict_visitors(request: PredictionRequest) -> dict[str, float | int | str]:
+def predict_visitors(
+    request: PredictionRequest,
+    x_ml_api_key: str | None = Header(default=None),
+) -> dict[str, float | int | str]:
     """Predict expected visitors for a future slot."""
+    expected_api_key = os.getenv("ML_API_KEY")
+    if expected_api_key and x_ml_api_key != expected_api_key:
+        raise HTTPException(status_code=401, detail="Invalid ML API key.")
+
     try:
         return predict(
             model_path=DEFAULT_MODEL,
@@ -54,4 +62,4 @@ def predict_visitors(request: PredictionRequest) -> dict[str, float | int | str]
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("ml.api:app", host="127.0.0.1", port=8000, reload=False)
+    uvicorn.run("ml.api:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")), reload=False)
