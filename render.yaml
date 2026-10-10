@@ -1,0 +1,143 @@
+services:
+  # Public Express API.
+  - type: web
+    name: crowdcast-api
+    runtime: node
+    plan: free
+    rootDir: .
+    buildCommand: cd server && npm ci
+    startCommand: cd server && npm run migrate && npm start
+    healthCheckPath: /api/health
+    buildFilter:
+      paths:
+        - server/**
+        - database/**
+        - render.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.1
+      - key: NODE_ENV
+        value: production
+      - key: NOTIFICATION_WORKER_ENABLED
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false
+      - key: ARCJET_KEY
+        sync: false
+      - key: ARCJET_MODE
+        value: LIVE
+      - key: ARCJET_ENABLED
+        value: "true"
+      - key: ML_API_URL
+        fromService:
+          name: crowdcast-ml
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: ML_API_KEY
+        generateValue: true
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: NOTIFICATION_WORKER_INTERVAL_MS
+        value: "15000"
+      - key: NOTIFICATION_MAX_ATTEMPTS
+        value: "3"
+      - key: NOTIFICATION_BATCH_SIZE
+        value: "10"
+
+  # Python ML prediction API.
+  - type: web
+    name: crowdcast-ml
+    runtime: python
+    plan: free
+    rootDir: .
+    buildCommand: pip install -r ml/requirements.txt && python -m ml.scripts.build_dataset && python -m ml.scripts.train_model
+    startCommand: uvicorn ml.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - ml/**
+        - database/**
+        - render.yaml
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: DATABASE_URL
+        fromService:
+          name: crowdcast-api
+          type: web
+          envVarKey: DATABASE_URL
+      - key: ML_API_KEY
+        fromService:
+          name: crowdcast-api
+          type: web
+          envVarKey: ML_API_KEY
+
+  # Dedicated asynchronous notification worker.
+  - type: worker
+    name: crowdcast-notification-worker
+    runtime: node
+    plan: 0.5c-512mb
+    rootDir: .
+    buildCommand: cd server && npm ci
+    startCommand: cd server && npm run worker
+    buildFilter:
+      paths:
+        - server/**
+        - database/**
+        - render.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.1
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromService:
+          name: crowdcast-api
+          type: web
+          envVarKey: DATABASE_URL
+      - key: RESEND_API_KEY
+        fromService:
+          name: crowdcast-api
+          type: web
+          envVarKey: RESEND_API_KEY
+      - key: RESEND_FROM_EMAIL
+        fromService:
+          name: crowdcast-api
+          type: web
+          envVarKey: RESEND_FROM_EMAIL
+      - key: NOTIFICATION_WORKER_INTERVAL_MS
+        value: "15000"
+      - key: NOTIFICATION_MAX_ATTEMPTS
+        value: "3"
+      - key: NOTIFICATION_BATCH_SIZE
+        value: "10"
+
+  # React/Vite frontend served through Render's global CDN.
+  - type: web
+    name: crowdcast-client
+    runtime: static
+    rootDir: client
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    buildFilter:
+      paths:
+        - client/**
+        - render.yaml
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          name: crowdcast-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: VITE_CLERK_PUBLISHABLE_KEY
+        sync: false
