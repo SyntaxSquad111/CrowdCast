@@ -86,7 +86,7 @@ The real booking → outbox → worker → Resend → sent flow has been verifie
 
 For local development, leaving `NOTIFICATION_WORKER_ENABLED` unset keeps the worker embedded in the API process.
 
-For production, run the API with `NOTIFICATION_WORKER_ENABLED=false` and run the dedicated worker separately with `npm run worker` from `server/`. This separates API scaling and worker processing while keeping the same notification delivery service and database.
+For production on Render, run the API with `NOTIFICATION_WORKER_ENABLED=false` and the notification worker as a separate Background Worker using `npm run worker`. The ML service runs as a separate Python web service, while the React/Vite client is served as a Render Static Site. The API, worker, and ML service share the existing Neon PostgreSQL database.
 
 ## Architecture
 
@@ -236,12 +236,14 @@ Important invariants are enforced with PostgreSQL constraints and indexes, inclu
 
 ## Testing baseline
 
-Current verified backend regression on `feature/notification-requeue`:
+Current verified backend regression before the Render deployment increment:
 
 ~~~text
 Test Suites: 11 passed, 11 total
 Tests:       65 passed, 65 total
 ~~~
+
+The Render deployment increment adds two ML client integration tests. After pulling this branch, verify the updated **67-test** baseline locally.
 
 Notification delivery unit suite:
 
@@ -267,6 +269,21 @@ Frontend production verification has also completed successfully:
 ~~~
 
 The build reports a non-blocking main-chunk-size warning above 500 kB after minification; code splitting is a later performance optimization.
+
+### Render deployment
+
+The repository now includes `render.yaml` for a four-service Render deployment:
+
+- `crowdcast-client` — React/Vite Static Site
+- `crowdcast-api` — Express Web Service
+- `crowdcast-ml` — FastAPI Web Service
+- `crowdcast-notification-worker` — dedicated Node Background Worker
+
+The Blueprint pins Node.js 24.14.1 and Python 3.13.5, configures API/ML health checks, serves React Router through a static-site rewrite, runs database migrations before the API starts, trains the ML model from the configured PostgreSQL dataset during ML builds, and protects the ML prediction endpoint with a generated API key.
+
+Secrets stay outside Git through Render `sync: false` variables, while internal service configuration is wired with Render service references.
+
+The notification worker uses a non-free worker compute plan because Render's Free service types do not include Background Workers. Static sites and web services can use the Free plan for a low-cost demonstration setup.
 
 ### Automated CI
 
