@@ -30,6 +30,14 @@ const EVENT_CONFIG = {
       `Confirmation code: ${booking.confirmation_code}`,
     ].join('\n'),
   },
+  booking_management_link: {
+    subject: (booking) => `Your secure Science Express booking link — ${booking.booking_ref}`,
+    message: (booking) => [
+      'You requested a secure link to view or manage your Science Express booking.',
+      `Booking reference: ${booking.booking_ref}`,
+      'If you did not request this email, ignore it. Do not forward the secure link.',
+    ].join('\n'),
+  },
 };
 
 function getRecipientEmail(booking) {
@@ -65,7 +73,10 @@ async function queueBookingNotification(client, bookingId, eventType) {
   const updatedAt = booking.updated_at instanceof Date
     ? booking.updated_at.toISOString()
     : String(booking.updated_at || '');
-  const notificationKey = `${booking.id}:${eventType}:${updatedAt}`;
+  // Deduplicate repeated public link requests per booking in a 15-minute window.
+  const notificationKey = eventType === 'booking_management_link'
+    ? `${booking.id}:${eventType}:${Math.floor(Date.now() / (15 * 60 * 1000))}`
+    : `${booking.id}:${eventType}:${updatedAt}`;
 
   const inserted = await client.query(
     `INSERT INTO notifications
@@ -142,7 +153,14 @@ async function listNotifications(db, { status, limit = 50 } = {}) {
 }
 
 async function requeueFailedNotification(db, notificationId) {
-  const client = await db.connect();
+  // The project DB adapter exposes getClient(); also accept a native pg Pool.
+  const getClient = typeof db.getClient === 'function'
+    ? db.getClient.bind(db)
+    : db.connect?.bind(db);
+  if (!getClient) {
+    throw new TypeError('Database adapter must expose getClient() or connect().');
+  }
+  const client = await getClient();
 
   try {
     await client.query('BEGIN');

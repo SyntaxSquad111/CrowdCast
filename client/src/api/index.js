@@ -58,9 +58,18 @@ export const schoolGroupsApi = {
 };
 
 export const bookingsApi = {
-  get: (ref) => api.get(`/bookings/${ref}`),
-  cancel: (ref) => api.patch(`/bookings/${ref}/cancel`),
-  reschedule: (ref, new_slot_id) => api.patch(`/bookings/${ref}/reschedule`, { new_slot_id }),
+  requestManagementLink: (ref) => api.post(`/bookings/${ref}/management-link`),
+  get: (ref, managementToken) => api.get(`/bookings/${ref}`, {
+    headers: managementToken ? { 'X-Booking-Management-Token': managementToken } : {},
+  }),
+  cancel: (ref, managementToken) => api.patch(`/bookings/${ref}/cancel`, {}, {
+    headers: managementToken ? { 'X-Booking-Management-Token': managementToken } : {},
+  }),
+  reschedule: (ref, new_slot_id, managementToken) => api.patch(
+    `/bookings/${ref}/reschedule`,
+    { new_slot_id },
+    { headers: managementToken ? { 'X-Booking-Management-Token': managementToken } : {} },
+  ),
 };
 
 export const ticketsApi = {

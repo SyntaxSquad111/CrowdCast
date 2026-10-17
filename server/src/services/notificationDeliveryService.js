@@ -1,6 +1,11 @@
 'use strict';
 
 const { pool } = require('../db/pool');
+const {
+  createBookingManagementToken,
+  getManagementTokenExpiry,
+  isBookingManagementSecretConfigured,
+} = require('../utils/bookingManagementToken');
 
 let resendClientPromise;
 
@@ -40,18 +45,77 @@ async function getResendClient() {
   return resendClientPromise;
 }
 
+async function appendBookingManagementLink(notification) {
+  const eligibleEvents = new Set(['booking_confirmed', 'booking_rescheduled', 'booking_management_link']);
+  if (!eligibleEvents.has(notification.event_type) || !isBookingManagementSecretConfigured()) {
+    return notification.body_text;
+  }
+
+  let appUrl;
+  try {
+    appUrl = new URL(process.env.CLIENT_URL);
+  } catch {
+    throw new Error('CLIENT_URL must be a valid absolute URL to issue secure booking links.');
+  }
+  if (!['http:', 'https:'].includes(appUrl.protocol) ||
+      (process.env.NODE_ENV === 'production' && appUrl.protocol !== 'https:')) {
+    throw new Error('Secure booking links require HTTPS in production.');
+  }
+
+  const { rows } = await pool.query(
+    `SELECT b.id, b.booking_ref, b.management_version, b.status,
+            s.date AS slot_date, s.end_time AS slot_end_time
+       FROM bookings b
+       JOIN slots s ON s.id = b.slot_id
+      WHERE b.id = $1`,
+    [notification.booking_id]
+  );
+  if (!rows.length) return notification.body_text;
+
+  const booking = rows[0];
+  if (['cancelled', 'completed'].includes(booking.status)) return notification.body_text;
+
+  const expiresAt = getManagementTokenExpiry(booking.slot_date, booking.slot_end_time);
+  if (expiresAt === null) return notification.body_text;
+
+  const token = createBookingManagementToken({
+    bookingId: Number(booking.id),
+    bookingRef: booking.booking_ref,
+    expiresAt,
+    version: Number(booking.management_version),
+    notificationId: notification.id,
+  });
+
+  const managementUrl = new URL('/my-booking', appUrl.origin);
+  // The fragment is not included in HTTP requests or Referer headers. The frontend
+  // removes it from browser history as soon as it consumes the token.
+  managementUrl.hash = new URLSearchParams({
+    bookingRef: booking.booking_ref,
+    managementToken: token,
+  }).toString();
+
+  return [
+    notification.body_text,
+    '',
+    'Secure booking management link (valid until 30 days after your scheduled visit):',
+    managementUrl.toString(),
+    'This link grants access to your booking. Do not forward it.',
+  ].join('\n');
+}
+
 async function sendNotificationEmail(notification) {
   if (!process.env.RESEND_FROM_EMAIL) {
     throw new Error('RESEND_FROM_EMAIL is not configured.');
   }
 
   const resend = await getResendClient();
+  const bodyText = await appendBookingManagementLink(notification);
   const { data, error } = await resend.emails.send(
     {
       from: process.env.RESEND_FROM_EMAIL,
       to: [notification.recipient_email],
       subject: notification.subject,
-      text: notification.body_text,
+      text: bodyText,
     },
     {
       idempotencyKey: notification.notification_key,
@@ -85,7 +149,7 @@ async function processNotification(notificationId, {
     await client.query('BEGIN');
 
     const { rows } = await client.query(
-      'SELECT id, booking_id, recipient_email, subject, body_text, ' +
+      'SELECT id, booking_id, event_type, recipient_email, subject, body_text, ' +
       'status, attempts, notification_key ' +
       'FROM notifications WHERE id = $1 AND status = \'queued\' FOR UPDATE',
       [notificationId]
@@ -180,6 +244,7 @@ async function processQueuedNotifications({
 
 module.exports = {
   getNotificationRuntimeConfig,
+  appendBookingManagementLink,
   sendNotificationEmail,
   processNotification,
   processQueuedNotifications,

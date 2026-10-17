@@ -76,6 +76,20 @@ describe('Notification requeue service', () => {
     expect(db.state.sent_at).toBeNull();
   });
 
+  test('supports the project database adapter getClient interface', async () => {
+    const fakePool = createFakeDb();
+    const dbAdapter = { getClient: fakePool.connect };
+
+    const result = await requeueFailedNotification(dbAdapter, 55);
+
+    expect(result.notification).toMatchObject({
+      id: 55,
+      status: 'queued',
+      attempts: 0,
+    });
+    expect(fakePool.state.status).toBe('queued');
+  });
+
   test('returns notFound for an unknown notification', async () => {
     const db = createFakeDb({ exists: false });
 

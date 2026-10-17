@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { bookingsApi, slotsApi } from '../api';
 import { LoadingState, EmptyState } from '../components/ui/States';
 import Alert from '../components/ui/Alert';
@@ -16,6 +16,8 @@ export default function BookingLookup() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [actionMsg, setActionMsg] = useState(null);
+  const [managementToken, setManagementToken] = useState(null);
+  const [managementTokenRef, setManagementTokenRef] = useState(null);
 
   // Cancel modal
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -29,29 +31,70 @@ export default function BookingLookup() {
   const [newSelectedSlot, setNewSelectedSlot] = useState(null);
   const [rescheduling, setRescheduling] = useState(false);
 
-  async function handleLookup(e) {
-    e.preventDefault();
-    if (!ref.trim()) return;
+  const lookupBooking = useCallback(async (bookingRef, token) => {
     setLoading(true);
     setError(null);
     setBooking(null);
     setActionMsg(null);
 
     try {
-      const res = await bookingsApi.get(ref.trim());
+      if (!token) {
+        setManagementToken(null);
+        setManagementTokenRef(null);
+        await bookingsApi.requestManagementLink(bookingRef);
+        setActionMsg({
+          type: 'success',
+          text: 'If a matching booking exists, a secure management link will be sent to its registered email address. Check your inbox and spam folder.',
+        });
+        return;
+      }
+
+      const res = await bookingsApi.get(bookingRef, token);
+      setManagementToken(token);
+      setManagementTokenRef(bookingRef.toUpperCase());
       setBooking(res.data);
     } catch (err) {
       setError(err.message);
+      if (err.status === 401 || err.status === 403) {
+        setManagementToken(null);
+        setManagementTokenRef(null);
+      }
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
+  useEffect(() => {
+    const fragment = window.location.hash.slice(1);
+    if (!fragment) return;
 
+    const params = new URLSearchParams(fragment);
+    const linkToken = params.get('managementToken');
+    const linkRef = params.get('bookingRef');
+
+    // Remove bearer credentials from address bar/history before any network call.
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+
+    if (linkToken && linkRef) {
+      setRef(linkRef);
+      setManagementToken(linkToken);
+      void lookupBooking(linkRef, linkToken);
+    }
+  }, [lookupBooking]);
+
+  async function handleLookup(e) {
+    e.preventDefault();
+    const bookingRef = ref.trim().toUpperCase();
+    if (!bookingRef) return;
+    const usableToken = managementTokenRef === bookingRef ? managementToken : null;
+    await lookupBooking(bookingRef, usableToken);
+  }
   async function handleCancel() {
     setCancelling(true);
     try {
-      await bookingsApi.cancel(booking.booking_ref);
+      await bookingsApi.cancel(booking.booking_ref, managementToken);
       setBooking((prev) => ({ ...prev, status: 'cancelled' }));
+      setManagementToken(null);
+      setManagementTokenRef(null);
       setActionMsg({ type: 'success', text: 'Your booking has been cancelled.' });
     } catch (err) {
       setActionMsg({ type: 'error', text: err.message });
@@ -82,7 +125,7 @@ export default function BookingLookup() {
     if (!newSelectedSlot) return;
     setRescheduling(true);
     try {
-      const res = await bookingsApi.reschedule(booking.booking_ref, newSelectedSlot.id);
+      const res = await bookingsApi.reschedule(booking.booking_ref, newSelectedSlot.id, managementToken);
       setBooking((prev) => ({
         ...prev,
         slot_id: res.data.slot_id,
@@ -91,7 +134,9 @@ export default function BookingLookup() {
         slot_end_time: newSelectedSlot.end_time,
         status: 'rescheduled',
       }));
-      setActionMsg({ type: 'success', text: 'Your booking has been rescheduled.' });
+      setManagementToken(null);
+      setManagementTokenRef(null);
+      setActionMsg({ type: 'success', text: 'Your booking has been rescheduled. Check the registered email for a fresh secure management link; it may take a few moments.' });
     } catch (err) {
       setActionMsg({ type: 'error', text: err.message });
     } finally {
@@ -100,7 +145,7 @@ export default function BookingLookup() {
     }
   }
 
-  const canModify = booking && !['cancelled', 'completed'].includes(booking.status);
+  const canModify = booking && managementToken && managementTokenRef === booking.booking_ref && !['cancelled', 'completed'].includes(booking.status);
 
   return (
     <main className="page-main">
@@ -108,14 +153,14 @@ export default function BookingLookup() {
         <div className="page-header-section">
           <h1 className="page-title">Find My Booking</h1>
           <p style={{ color: 'var(--color-text-muted)', marginTop: 'var(--space-2)' }}>
-            Enter your booking reference to view your ticket, or to cancel or reschedule your visit.
+            Open the secure management link in your confirmation email, or enter your booking reference to request a new link.
           </p>
         </div>
 
         {/* ── Lookup form ─── */}
         <form onSubmit={handleLookup} noValidate style={{ maxWidth: '420px', marginBottom: 'var(--space-8)' }}>
           <FormField label="Booking Reference" id="booking-ref"
-            hint="Format: SE-YYMMDD-XXXX — found in your booking confirmation.">
+            hint="Format: SE-YYMMDD-XXXX — we will email a secure link if the booking exists.">
             <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
               <TextInput
                 id="booking-ref"
@@ -229,7 +274,7 @@ export default function BookingLookup() {
           <EmptyState
             icon="🔍"
             title="No booking found yet"
-            text="Enter your booking reference above to find your booking."
+            text="Open the latest secure management link from your booking email, or enter a reference above to request one."
           />
         )}
       </div>

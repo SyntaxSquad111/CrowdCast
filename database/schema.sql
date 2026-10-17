@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   confirmation_code VARCHAR(16) UNIQUE,
   booked_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  management_version INTEGER NOT NULL DEFAULT 1 CHECK (management_version >= 1),
 
   CONSTRAINT bookings_exactly_one_owner CHECK (
     (visitor_id IS NOT NULL AND school_group_id IS NULL) OR
@@ -111,7 +112,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   channel              VARCHAR(20) NOT NULL DEFAULT 'email'
                          CHECK (channel IN ('email')),
   event_type           VARCHAR(40) NOT NULL
-                         CHECK (event_type IN ('booking_confirmed', 'booking_cancelled', 'booking_rescheduled')),
+                         CHECK (event_type IN ('booking_confirmed', 'booking_cancelled', 'booking_rescheduled', 'booking_management_link')),
   recipient_email      VARCHAR(254),
   subject              VARCHAR(255) NOT NULL,
   body_text            TEXT NOT NULL,

@@ -3,21 +3,25 @@
 const { Router } = require('express');
 const { body, param } = require('express-validator');
 const controller = require('../controllers/bookingController');
+const { requireBookingManagement } = require('../middleware/bookingManagementAuth');
 
 const router = Router();
 
-// GET /api/bookings/:ref
-router.get('/:ref', controller.getBooking);
+const bookingRefRule = param('ref')
+  .matches(/^SE-\d{6}-[A-F0-9]{4}$/i)
+  .withMessage('A valid booking reference is required.');
 
-// PATCH /api/bookings/:ref/cancel
-router.patch('/:ref/cancel', controller.cancelBooking);
+// Request a secure link without revealing whether the reference exists.
+router.post('/:ref/management-link', bookingRefRule, controller.requestManagementLink);
 
-// PATCH /api/bookings/:ref/reschedule
+// A reference by itself is an identifier, not authorization.
+router.get('/:ref', bookingRefRule, requireBookingManagement, controller.getBooking);
+router.patch('/:ref/cancel', bookingRefRule, requireBookingManagement, controller.cancelBooking);
 router.patch(
   '/:ref/reschedule',
-  [
-    body('new_slot_id').isInt({ min: 1 }).withMessage('new_slot_id must be a valid slot ID.'),
-  ],
+  bookingRefRule,
+  requireBookingManagement,
+  body('new_slot_id').isInt({ min: 1 }).withMessage('new_slot_id must be a valid slot ID.'),
   controller.rescheduleBooking
 );
 
