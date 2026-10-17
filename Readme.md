@@ -221,6 +221,18 @@ Default local services:
 | GET | /api/notifications/health | Notification operational health |
 | POST | /api/notifications/:notificationId/requeue | Requeue a failed notification |
 
+## Secure public booking management
+
+Public visitors must not use a booking reference alone to view, cancel, or reschedule a booking. The booking confirmation and reschedule emails include a signed, time-limited management link. The client removes the token from the browser URL after reading it and holds it in memory only. Cancelling or rescheduling increments the booking's `management_version`, invalidating links issued for the previous version.
+
+If a visitor no longer has the email link, they can enter their booking reference at `/my-booking` to request a new one. The API returns the same response for valid and invalid references and sends a link only to the email stored on an eligible booking. Repeated requests for the same booking are deduplicated for 15 minutes; global Arcjet request protection also applies.
+
+### Required configuration
+
+Set `BOOKING_MANAGEMENT_SECRET` to a stable random secret of at least 32 bytes in the API and notification-worker environments. For local development, generate one (for example, `openssl rand -base64 48`) and put it in `server/.env`. Never commit the secret. The Render Blueprint generates the API secret and passes the same value to the notification worker.
+
+Apply database updates with `cd server && npm run migrate`. Migration `002_booking_management_version_and_link_requests.sql` adds the booking revision and allows secure-link request notifications.
+
 ## Database model
 
 Core tables:

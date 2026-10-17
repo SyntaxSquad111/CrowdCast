@@ -4,6 +4,7 @@ const db = require('../db/pool');
 const { generateBookingRef, generateConfirmationCode } = require('../utils/codeGenerator');
 const { refreshSlotStatus } = require('./slotService');
 const { queueBookingNotification } = require('./notificationService');
+const { getManagementTokenExpiry } = require('../utils/bookingManagementToken');
 
 /**
  * Full booking row with slot + visitor/school details joined.
@@ -146,13 +147,13 @@ async function getBookingByConfirmationCode(code) {
  * Cancel a booking.
  * Restores the slot's booked_count and recalculates status.
  */
-async function cancelBooking(booking_ref) {
+async function cancelBooking(booking_ref, expectedManagementVersion) {
   const client = await db.getClient();
   try {
     await client.query('BEGIN');
 
     const bookingResult = await client.query(
-      `SELECT id, slot_id, visitor_count, status FROM bookings WHERE booking_ref = $1 FOR UPDATE`,
+      `SELECT id, slot_id, visitor_count, status, management_version FROM bookings WHERE booking_ref = $1 FOR UPDATE`,
       [booking_ref.toUpperCase()]
     );
 
@@ -163,6 +164,15 @@ async function cancelBooking(booking_ref) {
     }
 
     const booking = bookingResult.rows[0];
+
+    // Revalidate under the row lock so concurrent requests cannot reuse a token
+    // that another cancellation/reschedule has already invalidated.
+    if (!Number.isInteger(Number(expectedManagementVersion)) ||
+        Number(booking.management_version) !== Number(expectedManagementVersion)) {
+      const err = new Error('This booking link is invalid or expired. Open the latest management link in your email.');
+      err.statusCode = 403;
+      throw err;
+    }
 
     if (booking.status === 'cancelled') {
       const err = new Error('This booking is already cancelled.');
@@ -178,7 +188,7 @@ async function cancelBooking(booking_ref) {
 
     // Update booking status
     const updated = await client.query(
-      `UPDATE bookings SET status = 'cancelled' WHERE id = $1 RETURNING *`,
+      `UPDATE bookings SET status = 'cancelled', management_version = management_version + 1 WHERE id = $1 RETURNING *`,
       [booking.id]
     );
 
@@ -204,14 +214,14 @@ async function cancelBooking(booking_ref) {
  * Reschedule a booking to a different slot.
  * Validates capacity on the new slot, updates old slot count.
  */
-async function rescheduleBooking(booking_ref, new_slot_id) {
+async function rescheduleBooking(booking_ref, new_slot_id, expectedManagementVersion) {
   const client = await db.getClient();
   try {
     await client.query('BEGIN');
 
     // Lock the booking
     const bookingResult = await client.query(
-      `SELECT id, slot_id, visitor_count, status FROM bookings WHERE booking_ref = $1 FOR UPDATE`,
+      `SELECT id, slot_id, visitor_count, status, management_version FROM bookings WHERE booking_ref = $1 FOR UPDATE`,
       [booking_ref.toUpperCase()]
     );
 
@@ -222,6 +232,15 @@ async function rescheduleBooking(booking_ref, new_slot_id) {
     }
 
     const booking = bookingResult.rows[0];
+
+    // A concurrent mutation increments the version. Do not let a request that
+    // passed middleware just before that mutation reuse its stale token.
+    if (!Number.isInteger(Number(expectedManagementVersion)) ||
+        Number(booking.management_version) !== Number(expectedManagementVersion)) {
+      const err = new Error('This booking link is invalid or expired. Open the latest management link in your email.');
+      err.statusCode = 403;
+      throw err;
+    }
 
     if (['cancelled', 'completed'].includes(booking.status)) {
       const err = new Error(`Cannot reschedule a booking with status: ${booking.status}.`);
@@ -270,7 +289,7 @@ async function rescheduleBooking(booking_ref, new_slot_id) {
 
     // Update booking
     const updated = await client.query(
-      `UPDATE bookings SET slot_id = $1, status = 'rescheduled' WHERE id = $2 RETURNING *`,
+      `UPDATE bookings SET slot_id = $1, status = 'rescheduled', management_version = management_version + 1 WHERE id = $2 RETURNING *`,
       [new_slot_id, booking.id]
     );
 
@@ -301,10 +320,55 @@ async function rescheduleBooking(booking_ref, new_slot_id) {
   }
 }
 
+/**
+ * Queue a secure management link for an eligible booking. The API intentionally
+ * returns the same response whether or not the reference exists.
+ */
+async function requestManagementLink(booking_ref) {
+  const client = await db.getClient();
+
+  try {
+    await client.query('BEGIN');
+
+    const { rows } = await client.query(
+      `SELECT b.id, b.status, s.date AS slot_date, s.end_time AS slot_end_time
+         FROM bookings b
+         JOIN slots s ON s.id = b.slot_id
+        WHERE b.booking_ref = $1
+        FOR UPDATE OF b`,
+      [String(booking_ref).trim().toUpperCase()]
+    );
+
+    if (!rows.length) {
+      await client.query('COMMIT');
+      return { queued: false };
+    }
+
+    const booking = rows[0];
+    const expiresAt = getManagementTokenExpiry(booking.slot_date, booking.slot_end_time);
+
+    if (['cancelled', 'completed'].includes(booking.status) || expiresAt === null) {
+      await client.query('COMMIT');
+      return { queued: false };
+    }
+
+    const queued = await queueBookingNotification(client, rows[0].id, 'booking_management_link');
+    await client.query('COMMIT');
+    return { queued: Boolean(queued.queued), duplicate: Boolean(queued.duplicate) };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   createBooking,
   getBookingByRef,
   getBookingByConfirmationCode,
   cancelBooking,
   rescheduleBooking,
+
+  requestManagementLink,
 };

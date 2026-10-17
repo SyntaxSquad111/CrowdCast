@@ -29,6 +29,8 @@ services:
           envVarKey: RENDER_EXTERNAL_URL
       - key: CLERK_SECRET_KEY
         sync: false
+      - key: BOOKING_MANAGEMENT_SECRET
+        generateValue: true
       - key: ARCJET_KEY
         sync: false
       - key: ARCJET_MODE
@@ -104,6 +106,11 @@ services:
           name: crowdcast-api
           type: web
           envVarKey: DATABASE_URL
+      - key: BOOKING_MANAGEMENT_SECRET
+        fromService:
+          name: crowdcast-api
+          type: web
+          envVarKey: BOOKING_MANAGEMENT_SECRET
       - key: RESEND_API_KEY
         fromService:
           name: crowdcast-api

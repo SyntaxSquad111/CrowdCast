@@ -16,7 +16,7 @@ function createFakeDb(notification) {
         return { rows: [] };
       }
 
-      if (normalized.startsWith('SELECT ID, BOOKING_ID, RECIPIENT_EMAIL')) {
+      if (normalized.startsWith('SELECT ID, BOOKING_ID, EVENT_TYPE, RECIPIENT_EMAIL')) {
         return { rows: state.status === 'queued' ? [{ ...state }] : [] };
       }
 

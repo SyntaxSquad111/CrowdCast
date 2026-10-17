@@ -21,6 +21,19 @@ require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') }
 const request = require('supertest');
 const app = require('../server');
 const { pool } = require('../src/db/pool');
+const { createBookingManagementToken } = require('../src/utils/bookingManagementToken');
+
+process.env.BOOKING_MANAGEMENT_SECRET = 'test-only-booking-management-secret-32-bytes-minimum';
+
+function tokenForBooking(booking) {
+  return createBookingManagementToken({
+    bookingId: booking.id,
+    bookingRef: booking.booking_ref,
+    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    version: Number(booking.management_version || 1),
+    notificationId: 12345,
+  });
+}
 
 // Increase default timeout to 30s because Neon DB calls can sometimes take a few seconds
 jest.setTimeout(30000);
@@ -288,6 +301,7 @@ describe('Booking Management', () => {
   let slotId;
   let bookingRef;
   let confirmationCode;
+  let managementToken;
 
   beforeAll(async () => {
     const slot = await createTestSlot({ start_time: '13:00', end_time: '14:00', capacity: 20 });
@@ -301,6 +315,7 @@ describe('Booking Management', () => {
       });
     bookingRef = res.body.data.booking.booking_ref;
     confirmationCode = res.body.data.booking.confirmation_code;
+    managementToken = tokenForBooking(res.body.data.booking);
   });
 
   afterAll(async () => {
@@ -310,14 +325,16 @@ describe('Booking Management', () => {
   });
 
   test('looks up booking by reference', async () => {
-    const res = await request(app).get(`/api/bookings/${bookingRef}`);
+    const res = await request(app).get(`/api/bookings/${bookingRef}`)
+      .set('X-Booking-Management-Token', managementToken);
     expect(res.status).toBe(200);
     expect(res.body.data.booking_ref).toBe(bookingRef);
   });
 
-  test('returns 404 for invalid booking reference', async () => {
-    const res = await request(app).get('/api/bookings/INVALID-REF');
-    expect(res.status).toBe(404);
+  test('rejects an invalid booking reference even with a token', async () => {
+    const res = await request(app).get('/api/bookings/INVALID-REF')
+      .set('X-Booking-Management-Token', managementToken);
+    expect(res.status).toBe(403);
   });
 
   test('retrieves ticket by confirmation code', async () => {
@@ -331,7 +348,8 @@ describe('Booking Management', () => {
     const slotBefore = await request(app).get(`/api/slots/${slotId}`);
     const bookedBefore = slotBefore.body.data.booked_count;
 
-    const res = await request(app).patch(`/api/bookings/${bookingRef}/cancel`);
+    const res = await request(app).patch(`/api/bookings/${bookingRef}/cancel`)
+      .set('X-Booking-Management-Token', managementToken);
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('cancelled');
 
@@ -339,8 +357,9 @@ describe('Booking Management', () => {
     expect(slotAfter.body.data.booked_count).toBe(bookedBefore - 2);
   });
 
-  test('cannot cancel an already cancelled booking', async () => {
-    const res = await request(app).patch(`/api/bookings/${bookingRef}/cancel`);
-    expect(res.status).toBe(409);
+  test('cannot reuse a management link after cancellation', async () => {
+    const res = await request(app).patch(`/api/bookings/${bookingRef}/cancel`)
+      .set('X-Booking-Management-Token', managementToken);
+    expect(res.status).toBe(403);
   });
 });
