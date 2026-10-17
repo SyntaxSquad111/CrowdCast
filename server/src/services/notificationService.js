@@ -153,7 +153,14 @@ async function listNotifications(db, { status, limit = 50 } = {}) {
 }
 
 async function requeueFailedNotification(db, notificationId) {
-  const client = await db.connect();
+  // The project DB adapter exposes getClient(); also accept a native pg Pool.
+  const getClient = typeof db.getClient === 'function'
+    ? db.getClient.bind(db)
+    : db.connect?.bind(db);
+  if (!getClient) {
+    throw new TypeError('Database adapter must expose getClient() or connect().');
+  }
+  const client = await getClient();
 
   try {
     await client.query('BEGIN');
