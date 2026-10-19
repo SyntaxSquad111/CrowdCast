@@ -90,6 +90,24 @@ def predict_visitors(
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
+@app.get("/peak-periods")
+def peak_periods(
+    target_date: Date | None = Query(default=None, alias="date"),
+    limit: int = Query(default=5, ge=1, le=20),
+    x_ml_api_key: str | None = Header(default=None),
+) -> dict:
+    """Rank upcoming slots by expected visitors only when evaluation supports it."""
+    _require_ml_api_key(x_ml_api_key)
+    try:
+        return get_peak_period_predictions(target_date=target_date, limit=limit)
+    except Exception as error:
+        # Raw database exceptions may include connection strings; keep responses safe.
+        raise HTTPException(
+            status_code=503,
+            detail="Peak-period forecasts are temporarily unavailable.",
+        ) from error
+
+
 if __name__ == "__main__":
     import uvicorn
 
