@@ -73,9 +73,7 @@ def predict_visitors(
     x_ml_api_key: str | None = Header(default=None),
 ) -> dict[str, float | int | str]:
     """Predict expected visitors for a future slot."""
-    expected_api_key = os.getenv("ML_API_KEY")
-    if expected_api_key and x_ml_api_key != expected_api_key:
-        raise HTTPException(status_code=401, detail="Invalid ML API key.")
+    _require_ml_api_key(x_ml_api_key)
 
     try:
         return predict(
