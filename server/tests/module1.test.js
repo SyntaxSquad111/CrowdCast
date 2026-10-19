@@ -165,6 +165,7 @@ describe('Visitor Registration', () => {
     expect(res.body.data.booking.status).toBe('confirmed');
     expect(res.body.data.booking.confirmation_code).toMatch(/^[A-Z2-9]{10}$/);
     expect(res.body.data.booking.booking_ref).toMatch(/^SE-\d{6}-[A-F0-9]{4}$/i);
+    expect(res.body.data).not.toHaveProperty('visitor');
   });
 
   test('rejects missing full_name', async () => {
