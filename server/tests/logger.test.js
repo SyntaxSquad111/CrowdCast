@@ -1,9 +1,5 @@
 'use strict';
 
-jest.mock('crypto', () => ({
-  randomUUID: jest.fn(() => 'test-request-id'),
-}));
-
 const express = require('express');
 const request = require('supertest');
 const logger = require('../src/utils/logger');
@@ -58,7 +54,8 @@ describe('structured operational logger', () => {
     const response = await request(app).get('/bookings/private-booking-ref?token=private-query-token');
 
     expect(response.status).toBe(200);
-    expect(response.headers['x-request-id']).toBe('test-request-id');
+    const requestId = response.headers['x-request-id'];
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/i);
     const logLine = output.mock.calls
       .map(([line]) => {
         try { return JSON.parse(line); } catch { return null; }
@@ -68,7 +65,7 @@ describe('structured operational logger', () => {
     expect(logLine).toMatchObject({
       event: 'http.request_completed',
       level: 'info',
-      requestId: 'test-request-id',
+      requestId,
       method: 'GET',
       route: '/bookings/:bookingRef',
       statusCode: 200,
