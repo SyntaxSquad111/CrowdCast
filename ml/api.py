@@ -2,18 +2,36 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from ml.runtime_model import ensure_model_available
 from ml.scripts.predict import DEFAULT_MODEL, predict
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    # Don't make process startup wait for PostgreSQL or historical attendance.
+    # The bootstrap task retries until a real model artifact can be trained.
+    bootstrap_task = asyncio.create_task(ensure_model_available())
+    application.state.model_bootstrap_task = bootstrap_task
+    try:
+        yield
+    finally:
+        bootstrap_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await bootstrap_task
+
 
 app = FastAPI(
     title="CrowdCast ML API",
     version="1.0.0",
     description="Visitor-flow prediction service for CrowdCast.",
+    lifespan=lifespan,
 )
 
 
@@ -27,10 +45,12 @@ class PredictionRequest(BaseModel):
 
 @app.get("/health")
 def health() -> dict[str, str | bool]:
-    """Return service and model availability."""
+    """Liveness check; model availability is reported separately from process health."""
+    model_loaded = Path(DEFAULT_MODEL).is_file()
     return {
-        "status": "ok",
-        "model_loaded": Path(DEFAULT_MODEL).exists(),
+        "status": "ok" if model_loaded else "degraded",
+        "model_loaded": model_loaded,
+        "model_status": "ready" if model_loaded else "waiting_for_database_or_observed_attendance",
     }
 
 

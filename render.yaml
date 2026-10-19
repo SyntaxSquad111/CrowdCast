@@ -71,7 +71,7 @@ services:
     runtime: python
     plan: free
     rootDir: .
-    buildCommand: pip install -r ml/requirements.txt && python -m ml.scripts.build_dataset && python -m ml.scripts.train_model
+    buildCommand: pip install -r ml/requirements.txt
     startCommand: uvicorn ml.api:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     buildFilter:
@@ -82,6 +82,10 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.5
+      - key: SERVICE_NAME
+        value: crowdcast-ml
+      - key: ML_BOOTSTRAP_RETRY_INTERVAL_SECONDS
+        value: "60"
       - key: DATABASE_URL
         fromService:
           name: crowdcast-api
