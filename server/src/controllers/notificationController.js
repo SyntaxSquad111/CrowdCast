@@ -5,6 +5,7 @@ const notificationService = require('../services/notificationService');
 const db = require('../db/pool');
 const { asyncHandler } = require('../utils/asyncHandler');
 const { getNotificationWorkerHealth } = require('../services/notificationWorkerHeartbeat');
+const { buildNotificationAlerts } = require('../services/notificationOperationalAlerts');
 
 const listNotifications = asyncHandler(async (req, res) => {
   const errors = validationResult(req);
@@ -27,12 +28,14 @@ const getNotificationHealth = asyncHandler(async (req, res) => {
   const queue = await notificationService.getNotificationOperationalHealth(db);
   // Read persisted metrics from the dedicated worker process, not this API process.
   const worker = await getNotificationWorkerHealth(db);
+  const alerts = buildNotificationAlerts(queue, worker);
 
   res.json({
     success: true,
     data: {
       queue,
       worker,
+      alerts,
       process: {
         pid: process.pid,
         environment: process.env.NODE_ENV || 'development',

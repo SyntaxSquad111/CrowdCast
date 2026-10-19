@@ -103,7 +103,7 @@ describe('Notification worker lifecycle', () => {
     releaseFirstRun([]);
 
     await worker.stop();
-    expect(logger.log).toHaveBeenCalledWith('[NotificationWorker] Stopped.');
+    expect(logger.log).toHaveBeenCalledWith('notification.worker.stopped');
 
     jest.advanceTimersByTime(1000);
     expect(runOnce).toHaveBeenCalledTimes(1);
@@ -140,7 +140,7 @@ describe('Notification worker lifecycle', () => {
     await stopPromise;
 
     expect(stopped).toBe(true);
-    expect(logger.log).toHaveBeenCalledWith('[NotificationWorker] Stopped.');
+    expect(logger.log).toHaveBeenCalledWith('notification.worker.stopped');
     expect(workerMetrics.getNotificationWorkerMetrics().status).toBe('stopped');
   });
 
@@ -160,8 +160,8 @@ describe('Notification worker lifecycle', () => {
     await flushMicrotasks();
 
     expect(logger.error).toHaveBeenCalledWith(
-      '[NotificationWorker] Run failed:',
-      'temporary database failure'
+      'notification.worker.run_failed',
+      expect.objectContaining({ message: 'temporary database failure' })
     );
 
     const failedMetrics = workerMetrics.getNotificationWorkerMetrics();
