@@ -18,10 +18,15 @@ jest.mock('../src/services/notificationWorkerHeartbeat', () => ({
   persistNotificationWorkerMetrics: jest.fn(),
 }));
 
+jest.mock('../src/services/notificationOperationalAlerts', () => ({
+  buildNotificationAlerts: jest.fn().mockReturnValue([]),
+}));
+
 const request = require('supertest');
 const app = require('../server');
 const notificationService = require('../src/services/notificationService');
 const workerHeartbeat = require('../src/services/notificationWorkerHeartbeat');
+const operationalAlerts = require('../src/services/notificationOperationalAlerts');
 
 describe('Notifications API', () => {
   beforeEach(() => {
@@ -101,6 +106,11 @@ describe('Notifications API', () => {
     expect(res.body.data.process.pid).toBe(process.pid);
     expect(notificationService.getNotificationOperationalHealth).toHaveBeenCalledWith(expect.anything());
     expect(workerHeartbeat.getNotificationWorkerHealth).toHaveBeenCalledTimes(1);
+    expect(res.body.data.alerts).toEqual([]);
+    expect(operationalAlerts.buildNotificationAlerts).toHaveBeenCalledWith(
+      expect.objectContaining({ queued: 1 }),
+      expect.objectContaining({ status: 'running', stale: false })
+    );
   });
 
   test('requeues a failed notification', async () => {
