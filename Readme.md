@@ -84,6 +84,8 @@ The real booking → outbox → worker → Resend → sent flow has been verifie
 
 ### Notification worker deployment model
 
+Backend request, error, and worker events are emitted as structured JSON with request correlation IDs and common service/environment fields. Sensitive fields and credential-like strings are redacted by the logger. The admin notification health endpoint returns action-oriented alert conditions for missing/stale worker heartbeats, repeated worker failures, large queued backlogs, and old queued notifications. Default thresholds are configurable with `NOTIFICATION_WORKER_STALE_AFTER_MS`, `NOTIFICATION_WORKER_FAILURE_ALERT_THRESHOLD`, `NOTIFICATION_QUEUE_ALERT_THRESHOLD`, and `NOTIFICATION_OLDEST_QUEUE_AGE_ALERT_MS`. These conditions are exposed by the API; outbound paging/email alert destinations and centralized log aggregation still require external monitoring configuration.
+
 For local development, leaving `NOTIFICATION_WORKER_ENABLED` unset keeps the worker embedded in the API process.
 
 For production on Render, run the API with `NOTIFICATION_WORKER_ENABLED=false` and the notification worker as a separate Background Worker using `npm run worker`. The ML service runs as a separate Python web service, while the React/Vite client is served as a Render Static Site. The API, worker, and ML service share the existing Neon PostgreSQL database.
@@ -324,7 +326,7 @@ These are local development and integration results, not production SLA guarante
 ### Current gaps
 
 - Production sender-domain configuration
-- Centralized observability and alerting
+- Centralized log aggregation and outbound alert delivery (structured JSON logs and notification alert conditions are implemented; external destinations still need configuration)
 - Larger attendance history for ML evaluation
 - Frontend bundle/code-splitting optimization
 
