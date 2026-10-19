@@ -7,7 +7,7 @@ services:
     rootDir: .
     buildCommand: cd server && npm ci
     startCommand: cd server && npm run migrate && npm start
-    healthCheckPath: /api/health
+    healthCheckPath: /api/ready
     buildFilter:
       paths:
         - server/**
