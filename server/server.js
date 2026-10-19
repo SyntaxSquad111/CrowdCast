@@ -5,7 +5,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const morgan = require('morgan');
+const { requestLogger } = require('./src/middleware/requestLogger');
+const logger = require('./src/utils/logger');
 const { clerkMiddleware } = require('@clerk/express');
 const { arcjetRateLimit } = require('./src/middleware/arcjet');
 const authRouter = require('./src/routes/auth');
@@ -40,7 +41,7 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Booking-Management-Token'],
 }));
 app.use(express.json());
-app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+app.use(requestLogger);
 
 // Liveness check: confirms that the API process can respond.
 // Keep health checks ahead of authentication and rate limiting so load balancers
@@ -67,7 +68,10 @@ app.get('/api/ready', async (req, res) => {
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error('[Readiness] Database check failed:', error.message);
+    logger.error('api.readiness.database_unavailable', {
+      requestId: req.requestId || null,
+      message: error.message,
+    });
 
     return res.status(503).json({
       success: false,
@@ -107,12 +111,16 @@ if (require.main === module) {
   const worker = embeddedWorkerEnabled ? startNotificationWorker() : null;
 
   if (!embeddedWorkerEnabled) {
-    console.log('[Server] Notification worker is disabled in this API process. Start it separately with `npm run worker`.');
+    logger.info('api.notification_worker.disabled', {
+      instruction: 'Start the dedicated worker with npm run worker.',
+    });
   }
 
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Server] Science Express API running on http://localhost:${PORT}`);
-    console.log(`[Server] Environment: ${process.env.NODE_ENV || 'development'}`);
+    logger.info('api.server.started', {
+      port: Number(PORT),
+      host: '0.0.0.0',
+    });
   });
 
   let shuttingDown = false;
@@ -121,7 +129,7 @@ if (require.main === module) {
     if (shuttingDown) return;
     shuttingDown = true;
 
-    console.log(`[Server] Shutdown signal received: ${signal}`);
+    logger.info('api.server.shutdown_requested', { signal });
 
     try {
       // Stop accepting new HTTP requests first so in-flight requests can
@@ -136,10 +144,13 @@ if (require.main === module) {
       await worker?.stop();
       await pool.end();
 
-      console.log('[Server] Shutdown complete.');
+      logger.info('api.server.shutdown_completed', { signal });
       process.exit(0);
     } catch (error) {
-      console.error('[Server] Shutdown failed:', error.message);
+      logger.error('api.server.shutdown_failed', {
+        signal,
+        message: error.message,
+      });
       process.exit(1);
     }
   };
