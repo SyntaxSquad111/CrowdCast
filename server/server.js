@@ -41,12 +41,47 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+
+// Liveness check: confirms that the API process can respond.
+// Keep health checks ahead of authentication and rate limiting so load balancers
+// can probe the service without credentials or Arcjet rate-limit interference.
+app.get('/api/health', (req, res) => {
+  res.json({
+    success: true,
+    message: 'Science Express API is running.',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Readiness check: confirms that the API can reach PostgreSQL.
+app.get('/api/ready', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+
+    return res.status(200).json({
+      success: true,
+      status: 'ready',
+      checks: {
+        database: 'ok',
+      },
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Readiness] Database check failed:', error.message);
+
+    return res.status(503).json({
+      success: false,
+      status: 'not_ready',
+      checks: {
+        database: 'unavailable',
+      },
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
 app.use(clerkAuthMiddleware);
 app.use(arcjetRateLimit);
-
-app.get('/api/health', (req, res) => {
-  res.json({ success: true, message: 'Science Express API is running.', timestamp: new Date().toISOString() });
-});
 
 app.use('/api/auth', authRouter);
 app.use('/api/dashboard', dashboardRouter);
