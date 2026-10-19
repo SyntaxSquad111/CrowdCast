@@ -12,7 +12,7 @@ function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-va
   const isDev = process.env.NODE_ENV === 'development';
   const status = err.statusCode || err.status || 500;
 
-  logger.error('http.request_error', {
+  const logFields = {
     requestId: req.requestId || null,
     method: req.method,
     route: getRouteLabel(req),
@@ -21,7 +21,16 @@ function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-va
     errorCode: err.code || null,
     message: err.message || 'Unknown error',
     ...(isDev && { stack: err.stack }),
-  });
+  };
+
+  // Expected client errors are warnings; server failures are errors.
+  if (status >= 500) {
+    logger.error('http.request_error', logFields);
+  } else if (status >= 400) {
+    logger.warn('http.request_error', logFields);
+  } else {
+    logger.info('http.request_error', logFields);
+  }
 
   // User-friendly messages for known database errors.
   let userMessage = err.message;
