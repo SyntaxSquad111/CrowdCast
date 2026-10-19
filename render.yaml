@@ -50,6 +50,8 @@ services:
         sync: false
       - key: NOTIFICATION_WORKER_INTERVAL_MS
         value: "15000"
+      - key: NOTIFICATION_WORKER_STALE_AFTER_MS
+        value: "120000"
       - key: NOTIFICATION_MAX_ATTEMPTS
         value: "3"
       - key: NOTIFICATION_BATCH_SIZE
