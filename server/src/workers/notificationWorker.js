@@ -7,6 +7,7 @@ const {
 } = require('../services/notificationDeliveryService');
 const workerMetrics = require('../services/notificationWorkerMetrics');
 const { persistNotificationWorkerMetrics } = require('../services/notificationWorkerHeartbeat');
+const structuredLogger = require('../utils/logger');
 
 function shouldStartEmbeddedNotificationWorker() {
   if (process.env.NOTIFICATION_WORKER_ENABLED === 'true') return true;
@@ -17,7 +18,7 @@ function shouldStartEmbeddedNotificationWorker() {
 async function runNotificationWorkerOnce({
   db = pool,
   sendFn,
-  logger = console,
+  logger = structuredLogger,
 } = {}) {
   const startedAt = Date.now();
   const config = getNotificationRuntimeConfig();
@@ -34,7 +35,7 @@ async function runNotificationWorkerOnce({
       return acc;
     }, {});
 
-    logger.log('[NotificationWorker] batch completed:', {
+    logger.log('notification.worker.batch_completed', {
       processed: results.length,
       ...summary,
       durationMs: Date.now() - startedAt,
@@ -47,7 +48,7 @@ async function runNotificationWorkerOnce({
 function startNotificationWorker({
   intervalMs = Number(process.env.NOTIFICATION_WORKER_INTERVAL_MS) || 15000,
   runOnce = runNotificationWorkerOnce,
-  logger = console,
+  logger = structuredLogger,
   unrefTimer = true,
 } = {}) {
   if (process.env.NODE_ENV === 'test') return null;
@@ -65,7 +66,9 @@ function startNotificationWorker({
     } catch (error) {
       // Monitoring must never take down notification delivery. If PostgreSQL
       // is unavailable, the next successful worker cycle will refresh the heartbeat.
-      logger.error('[NotificationWorker] Heartbeat update failed:', error.message);
+      logger.error('notification.worker.heartbeat_failed', {
+        message: error.message,
+      });
     }
   };
 
@@ -88,7 +91,10 @@ function startNotificationWorker({
       })
       .catch(async (error) => {
         workerMetrics.recordRunFailed(error, Date.now() - startedAt);
-        logger.error('[NotificationWorker] Run failed:', error.message);
+        logger.error('notification.worker.run_failed', {
+          message: error.message,
+          durationMs: Date.now() - startedAt,
+        });
         await persistWorkerState();
         return [];
       })
@@ -109,7 +115,7 @@ function startNotificationWorker({
     timer.unref();
   }
 
-  logger.log('[NotificationWorker] Started. Interval=' + interval + 'ms');
+  logger.log('notification.worker.started', { intervalMs: interval });
 
   return {
     stop: async () => {
@@ -123,7 +129,7 @@ function startNotificationWorker({
       await activeRun;
       workerMetrics.markWorkerStopped();
       await persistWorkerState();
-      logger.log('[NotificationWorker] Stopped.');
+      logger.log('notification.worker.stopped');
     },
   };
 }
@@ -136,14 +142,17 @@ if (require.main === module) {
     if (shuttingDown) return;
     shuttingDown = true;
 
-    console.log('[NotificationWorker] Shutdown signal received:', signal);
+    structuredLogger.info('notification.worker.shutdown_requested', { signal });
 
     try {
       await worker?.stop();
       await pool.end();
       process.exit(0);
     } catch (error) {
-      console.error('[NotificationWorker] Shutdown failed:', error.message);
+      structuredLogger.error('notification.worker.shutdown_failed', {
+        signal,
+        message: error.message,
+      });
       process.exit(1);
     }
   };
