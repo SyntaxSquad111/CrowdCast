@@ -13,6 +13,8 @@ from pathlib import Path
 from ml.runtime_model import (
     DEFAULT_RETRY_INTERVAL_SECONDS,
     ensure_model_available,
+    refresh_model_periodically,
+    resolve_model_refresh_interval_seconds,
     resolve_retry_interval_seconds,
 )
 
@@ -107,6 +109,48 @@ class RuntimeModelBootstrapTests(unittest.IsolatedAsyncioTestCase):
             resolve_retry_interval_seconds(0),
             DEFAULT_RETRY_INTERVAL_SECONDS,
         )
+
+    def test_model_refresh_interval_uses_a_safe_positive_value(self) -> None:
+        self.assertEqual(resolve_model_refresh_interval_seconds(120), 120)
+        self.assertEqual(resolve_model_refresh_interval_seconds("600"), 600)
+        self.assertEqual(
+            resolve_model_refresh_interval_seconds("invalid"),
+            21600,
+        )
+        self.assertEqual(resolve_model_refresh_interval_seconds(0), 21600)
+
+    async def test_periodically_refreshes_an_existing_model(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            model_path = Path(directory) / "ready-model.joblib"
+            model_path.write_bytes(b"existing-model")
+            calls = 0
+            sleep_calls = []
+
+            def train_fn() -> None:
+                nonlocal calls
+                calls += 1
+                model_path.write_bytes(b"refreshed-model")
+
+            async def fake_sleep(seconds: float) -> None:
+                sleep_calls.append(seconds)
+                if len(sleep_calls) == 2:
+                    raise asyncio.CancelledError()
+
+            async def run_in_thread(function):
+                return function()
+
+            with self.assertRaises(asyncio.CancelledError):
+                await refresh_model_periodically(
+                    model_path=model_path,
+                    train_fn=train_fn,
+                    refresh_interval_seconds=10,
+                    sleep=fake_sleep,
+                    run_in_thread=run_in_thread,
+                )
+
+            self.assertEqual(calls, 1)
+            self.assertEqual(sleep_calls, [10, 10])
+            self.assertEqual(model_path.read_bytes(), b"refreshed-model")
 
 
 if __name__ == "__main__":
