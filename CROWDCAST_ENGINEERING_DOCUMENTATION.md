@@ -1763,15 +1763,13 @@ The project currently applies a consolidated schema file.
 
 The system has useful application logs but does not yet implement full centralized observability.
 
-**Plan:** Add structured logging, tracing, metrics, and alerting.
+**Status:** Structured JSON logs, request correlation IDs, persisted notification-worker heartbeat metrics, and threshold-based notification alert conditions are implemented. External log aggregation, error tracking, and outbound alert delivery still require configuration.
 
 ## P2 — Frontend bundle size
 
-Previous Vite builds reported large JavaScript chunks.
+**Implemented:** Route-level lazy loading is merged to `main` in PR #21. The build now emits page-specific chunks and defers the QR scanner bundle until its route is opened.
 
-**Impact:** Initial frontend load can be improved.
-
-**Plan:** Route-level code splitting and selective lazy loading.
+**Remaining opportunity:** Review the scanner chunk separately if browser performance measurements justify additional splitting.
 
 ---
 
@@ -1799,7 +1797,7 @@ This section follows the same baseline-oriented style used in the project's Trip
 | Notifications | Good prototype | Outbox + worker + retries + Resend verification |
 | ML maturity | Experimental | Pipeline exists, but data volume is currently limited |
 | Automated testing | Strong for current scope | 11 suites / 65 tests passing locally on the notification requeue hardening branch; GitHub Actions validates the repository regression on PRs and main pushes |
-| Production observability | Needs work | Mostly application logging |
+| Production observability | Partially implemented | Structured JSON API/worker logs, request IDs, persisted worker metrics, and admin notification alert conditions; external aggregation/delivery remain |
 | Production deployment model | Improved, not complete | Dedicated worker mode and versioned migrations exist; process-manager/deployment validation and centralized monitoring remain |
 | Admin notification UX | Implemented | Admin Notification Center UI is implemented and verified |
 
@@ -1848,7 +1846,7 @@ This scorecard follows the same evidence-first baseline style used in the Trip P
 The Resend integration is verified with the provider test recipient. Production operation still requires a verified sending domain/address and corresponding production environment configuration.
 
 **P0-4 — Operational observability**  
-Add centralized logs, application error tracking, worker health metrics, notification failure alerts, and database connection monitoring before production-scale use.
+**Partially implemented.** API and worker output use structured JSON logs with request correlation IDs and credential redaction. The notification health endpoint exposes threshold-based alerts for missing/stale heartbeats, repeated worker failures, excessive queued notifications, and old queued notifications. Before production-scale use, configure external log aggregation, error tracking, outbound alert destinations, and database connection monitoring, then verify that alert ownership and response procedures are clear.
 
 ### P1 — Important stabilization work
 
