@@ -1,16 +1,20 @@
-"""Train the Module 3 visitor-flow prediction model."""
+"""Train and evaluate CrowdCast's visitor-flow model on observed attendance.
+
+Evaluation uses a chronological holdout so later visit dates are not randomly mixed
+into the training set. The booked-visitors forecast is retained as a simple baseline.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import joblib
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import train_test_split
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATASET = PROJECT_ROOT / "ml" / "data" / "visitor_flow_dataset.csv"
@@ -26,7 +30,75 @@ FEATURE_COLUMNS = [
     "booked_occupancy_percent",
 ]
 TARGET_COLUMN = "target_visitors"
-MIN_EVALUATION_ROWS = 10
+# Require enough real outcomes to leave a meaningful chronological holdout.
+MIN_EVALUATION_ROWS = 30
+MIN_PEAK_PREDICTION_ROWS = 30
+TEST_FRACTION = 0.2
+
+
+def _metrics(actual: pd.Series, predicted) -> dict[str, float]:
+    return {
+        "mae": round(float(mean_absolute_error(actual, predicted)), 4),
+        "rmse": round(float(mean_squared_error(actual, predicted) ** 0.5), 4),
+    }
+
+
+def _evaluation_metadata(observed: pd.DataFrame) -> tuple[dict | None, str]:
+    """Compare RF with booked-visitors baseline on the latest chronological rows."""
+    row_count = len(observed)
+    if row_count < MIN_EVALUATION_ROWS:
+        return None, "insufficient_observed_rows"
+
+    if "slot_date" not in observed.columns:
+        raise ValueError("Dataset must contain slot_date for chronological evaluation.")
+
+    ordered = observed.copy()
+    ordered["slot_date"] = pd.to_datetime(ordered["slot_date"], errors="raise")
+    sort_columns = ["slot_date", "slot_hour"]
+    if "slot_id" in ordered.columns:
+        sort_columns.append("slot_id")
+    ordered = ordered.sort_values(sort_columns, kind="stable").reset_index(drop=True)
+
+    split_index = int(row_count * (1 - TEST_FRACTION))
+    split_index = max(1, min(split_index, row_count - 1))
+    train_rows = ordered.iloc[:split_index]
+    test_rows = ordered.iloc[split_index:]
+
+    model = RandomForestRegressor(
+        n_estimators=200,
+        random_state=42,
+        min_samples_leaf=1,
+        n_jobs=-1,
+    )
+    model.fit(train_rows[FEATURE_COLUMNS], train_rows[TARGET_COLUMN])
+    rf_predictions = model.predict(test_rows[FEATURE_COLUMNS])
+
+    # A simple operational baseline: assume every booked visitor attends.
+    baseline_predictions = test_rows["booked_visitors"].clip(lower=0)
+    baseline_metrics = _metrics(test_rows[TARGET_COLUMN], baseline_predictions)
+    rf_metrics = _metrics(test_rows[TARGET_COLUMN], rf_predictions)
+    rf_metrics["r2"] = round(
+        float(r2_score(test_rows[TARGET_COLUMN], rf_predictions)), 4
+    )
+
+    improves_on_baseline = rf_metrics["mae"] < baseline_metrics["mae"]
+    evaluation = {
+        "method": "chronological_holdout",
+        "train_rows": int(len(train_rows)),
+        "evaluation_rows": int(len(test_rows)),
+        "holdout_start_date": test_rows["slot_date"].min().date().isoformat(),
+        "baseline": {
+            "name": "booked_visitors",
+            **baseline_metrics,
+        },
+        "random_forest": rf_metrics,
+        "random_forest_beats_baseline_mae": improves_on_baseline,
+    }
+    return evaluation, (
+        "random_forest_beats_baseline"
+        if improves_on_baseline
+        else "random_forest_did_not_beat_baseline"
+    )
 
 
 def train_model(dataset_path: Path, model_path: Path, metadata_path: Path) -> None:
@@ -48,58 +120,74 @@ def train_model(dataset_path: Path, model_path: Path, metadata_path: Path) -> No
     if observed.empty:
         raise ValueError("No observed visit-event rows are available for training.")
 
-    X = observed[FEATURE_COLUMNS]
-    y = observed[TARGET_COLUMN]
-
-    model = RandomForestRegressor(
-        n_estimators=200,
-        random_state=42,
-        min_samples_leaf=1,
-    )
-
-    evaluation = None
-    if len(observed) >= MIN_EVALUATION_ROWS:
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.2, random_state=42
-        )
-        model.fit(X_train, y_train)
-        predictions = model.predict(X_test)
-        evaluation = {
-            "mae": round(float(mean_absolute_error(y_test, predictions)), 4),
-            "rmse": round(float(mean_squared_error(y_test, predictions) ** 0.5), 4),
-            "r2": round(float(r2_score(y_test, predictions)), 4),
-            "evaluation_rows": len(y_test),
-        }
-        print("Evaluation metrics:")
-        print(json.dumps(evaluation, indent=2))
-    else:
+    evaluation, evaluation_reason = _evaluation_metadata(observed)
+    if evaluation is None:
         print(
             f"Evaluation skipped: only {len(observed)} observed rows available; "
             f"at least {MIN_EVALUATION_ROWS} are required."
         )
+    else:
+        print("Chronological holdout evaluation:")
+        print(json.dumps(evaluation, indent=2))
 
-    # Refit on every observed row before saving the production model artifact.
+    X = observed[FEATURE_COLUMNS]
+    y = observed[TARGET_COLUMN]
+    model = RandomForestRegressor(
+        n_estimators=200,
+        random_state=42,
+        min_samples_leaf=1,
+        n_jobs=-1,
+    )
+    # The deployment artifact is refit on all observed outcomes only. Fallback
+    # booking targets are never treated as observed attendance.
     model.fit(X, y)
 
     model_path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(model, model_path)
+    temporary_model = model_path.with_name(f".{model_path.name}.{os.getpid()}.tmp")
+    joblib.dump(model, temporary_model)
+    temporary_model.replace(model_path)
+
+    peak_enabled = bool(
+        len(observed) >= MIN_PEAK_PREDICTION_ROWS
+        and evaluation is not None
+        and evaluation["random_forest_beats_baseline_mae"]
+    )
+    if len(observed) < MIN_PEAK_PREDICTION_ROWS:
+        peak_reason = "insufficient_observed_rows"
+    elif evaluation is None:
+        peak_reason = "evaluation_unavailable"
+    elif not evaluation["random_forest_beats_baseline_mae"]:
+        peak_reason = "random_forest_did_not_beat_baseline"
+    else:
+        peak_reason = "ready"
 
     metadata = {
         "model_type": "RandomForestRegressor",
         "target": TARGET_COLUMN,
         "features": FEATURE_COLUMNS,
-        "training_rows": len(observed),
-        "dataset_rows": len(dataframe),
+        "training_rows": int(len(observed)),
+        "dataset_rows": int(len(dataframe)),
         "target_source_used": "observed",
         "evaluation": evaluation,
+        "evaluation_reason": evaluation_reason,
+        "peak_period_predictions": {
+            "enabled": peak_enabled,
+            "minimum_observed_rows": MIN_PEAK_PREDICTION_ROWS,
+            "reason": peak_reason,
+        },
         "random_state": 42,
     }
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
-    metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    temporary_metadata = metadata_path.with_name(
+        f".{metadata_path.name}.{os.getpid()}.tmp"
+    )
+    temporary_metadata.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    temporary_metadata.replace(metadata_path)
 
     print(f"Model saved to: {model_path}")
     print(f"Metadata saved to: {metadata_path}")
     print(f"Training rows: {len(observed)}")
+    print(f"Peak-period predictions enabled: {peak_enabled} ({peak_reason})")
 
 
 def main() -> None:
