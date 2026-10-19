@@ -4,7 +4,7 @@ const { validationResult } = require('express-validator');
 const notificationService = require('../services/notificationService');
 const db = require('../db/pool');
 const { asyncHandler } = require('../utils/asyncHandler');
-const { getNotificationWorkerMetrics } = require('../services/notificationWorkerMetrics');
+const { getNotificationWorkerHealth } = require('../services/notificationWorkerHeartbeat');
 
 const listNotifications = asyncHandler(async (req, res) => {
   const errors = validationResult(req);
@@ -25,7 +25,8 @@ const getNotificationStats = asyncHandler(async (req, res) => {
 
 const getNotificationHealth = asyncHandler(async (req, res) => {
   const queue = await notificationService.getNotificationOperationalHealth(db);
-  const worker = getNotificationWorkerMetrics();
+  // Read persisted metrics from the dedicated worker process, not this API process.
+  const worker = await getNotificationWorkerHealth(db);
 
   res.json({
     success: true,

@@ -1,13 +1,18 @@
 'use strict';
 
+jest.mock('../src/services/notificationWorkerHeartbeat', () => ({
+  persistNotificationWorkerMetrics: jest.fn().mockResolvedValue(undefined),
+}));
+
 const {
   shouldStartEmbeddedNotificationWorker,
   startNotificationWorker,
 } = require('../src/workers/notificationWorker');
+const workerHeartbeat = require('../src/services/notificationWorkerHeartbeat');
 const workerMetrics = require('../src/services/notificationWorkerMetrics');
 
 async function flushMicrotasks() {
-  for (let index = 0; index < 5; index += 1) {
+  for (let index = 0; index < 12; index += 1) {
     await Promise.resolve();
   }
 }
@@ -17,6 +22,8 @@ describe('Notification worker lifecycle', () => {
   const originalWorkerEnabled = process.env.NOTIFICATION_WORKER_ENABLED;
 
   beforeEach(() => {
+    jest.clearAllMocks();
+    workerHeartbeat.persistNotificationWorkerMetrics.mockResolvedValue(undefined);
     process.env.NODE_ENV = 'development';
     delete process.env.NOTIFICATION_WORKER_ENABLED;
     workerMetrics.resetNotificationWorkerMetrics();
@@ -170,6 +177,36 @@ describe('Notification worker lifecycle', () => {
     expect(workerMetrics.getNotificationWorkerMetrics().consecutiveFailures).toBe(0);
 
     await worker.stop();
+  });
+
+  test('persists worker startup, run, and shutdown heartbeats', async () => {
+    const logger = { log: jest.fn(), error: jest.fn() };
+    const runOnce = jest.fn().mockResolvedValue([
+      { status: 'sent', notificationId: 1 },
+    ]);
+
+    const worker = startNotificationWorker({
+      intervalMs: 1000,
+      runOnce,
+      logger,
+      unrefTimer: false,
+    });
+
+    await flushMicrotasks();
+
+    expect(workerHeartbeat.persistNotificationWorkerMetrics).toHaveBeenCalled();
+    const successfulSnapshot = workerHeartbeat.persistNotificationWorkerMetrics.mock.calls
+      .map(([metrics]) => metrics)
+      .find((metrics) => metrics.lastRunStatus === 'success');
+    expect(successfulSnapshot).toBeDefined();
+    expect(successfulSnapshot.status).toBe('running');
+    expect(successfulSnapshot.totalSent).toBe(1);
+
+    await worker.stop();
+
+    const snapshots = workerHeartbeat.persistNotificationWorkerMetrics.mock.calls
+      .map(([metrics]) => metrics);
+    expect(snapshots[snapshots.length - 1].status).toBe('stopped');
   });
 
   test('records successful batch metrics', async () => {

@@ -13,20 +13,27 @@ jest.mock('../src/services/notificationService', () => ({
   requeueFailedNotification: jest.fn(),
 }));
 
-jest.mock('../src/services/notificationWorkerMetrics', () => ({
-  getNotificationWorkerMetrics: jest.fn(),
+jest.mock('../src/services/notificationWorkerHeartbeat', () => ({
+  getNotificationWorkerHealth: jest.fn(),
+  persistNotificationWorkerMetrics: jest.fn(),
 }));
 
 const request = require('supertest');
 const app = require('../server');
 const notificationService = require('../src/services/notificationService');
-const workerMetrics = require('../src/services/notificationWorkerMetrics');
+const workerHeartbeat = require('../src/services/notificationWorkerHeartbeat');
 
 describe('Notifications API', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    workerMetrics.getNotificationWorkerMetrics.mockReturnValue({
+    workerHeartbeat.getNotificationWorkerHealth.mockResolvedValue({
+      workerName: 'notification',
       status: 'running',
+      reportedStatus: 'running',
+      stale: false,
+      heartbeatAt: '2026-10-09T10:00:10.000Z',
+      heartbeatAgeMs: 1000,
+      staleAfterMs: 120000,
       startedAt: '2026-10-09T10:00:00.000Z',
       stoppedAt: null,
       lastRunAt: '2026-10-09T10:00:10.000Z',
@@ -34,7 +41,6 @@ describe('Notifications API', () => {
       lastRunDurationMs: 210,
       lastRunProcessed: 2,
       lastRunSummary: { sent: 2 },
-      lastError: null,
       consecutiveFailures: 0,
       totalRuns: 4,
       totalProcessed: 8,
@@ -94,7 +100,7 @@ describe('Notifications API', () => {
     expect(res.body.data.worker.lastRunStatus).toBe('success');
     expect(res.body.data.process.pid).toBe(process.pid);
     expect(notificationService.getNotificationOperationalHealth).toHaveBeenCalledWith(expect.anything());
-    expect(workerMetrics.getNotificationWorkerMetrics).toHaveBeenCalledTimes(1);
+    expect(workerHeartbeat.getNotificationWorkerHealth).toHaveBeenCalledTimes(1);
   });
 
   test('requeues a failed notification', async () => {

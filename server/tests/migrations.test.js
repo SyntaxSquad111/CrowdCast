@@ -38,6 +38,16 @@ describe('versioned database migrations', () => {
     );
   });
 
+  test('includes the notification worker heartbeat migration', () => {
+    const migrations = loadMigrations();
+    const heartbeat = migrations.find((migration) => migration.version === 3);
+
+    expect(heartbeat).toBeDefined();
+    expect(heartbeat.filename).toBe('003_notification_worker_heartbeat.sql');
+    expect(heartbeat.sql).toContain('CREATE TABLE IF NOT EXISTS notification_worker_heartbeat');
+    expect(heartbeat.sql).toContain('heartbeat_at');
+  });
+
   test('computes a SHA-256 checksum for every migration', () => {
     const migrations = loadMigrations();
 
