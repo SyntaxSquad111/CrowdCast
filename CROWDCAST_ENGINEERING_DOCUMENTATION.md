@@ -1840,7 +1840,7 @@ This scorecard follows the same evidence-first baseline style used in the Trip P
 **Implemented in the current hardening increment.** The API can disable the embedded worker with `NOTIFICATION_WORKER_ENABLED=false`, while the dedicated worker runs with `npm run worker`. Final production deployment still needs an actual process manager/deployment configuration and runtime validation.
 
 **P0-2 — Render deployment validation**  
-**Implemented in the current hardening increment.** A Render Blueprint now defines the API, ML service, dedicated notification worker, and static frontend, including health checks and production-oriented environment wiring. The deployment must still be created in the Render account and runtime-validated.
+**Implemented in the current hardening increment.** A Render Blueprint defines the API, ML service, dedicated notification worker, and static frontend. The API's Render health check uses `/api/ready` to verify PostgreSQL connectivity, while `/api/health` remains a lightweight liveness route; the ML service uses `/health`. The deployment must still be created in the Render account and runtime-validated.
 
 **P0-3 — Production email identity**  
 The Resend integration is verified with the provider test recipient. Production operation still requires a verified sending domain/address and corresponding production environment configuration.
