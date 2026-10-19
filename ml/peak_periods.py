@@ -85,7 +85,8 @@ def get_peak_period_predictions(
     if not database_url:
         raise RuntimeError("DATABASE_URL is not configured for the ML service.")
 
-    with psycopg2.connect(database_url) as connection:
+    connection = psycopg2.connect(database_url)
+    try:
         slots = pd.read_sql_query(
             """
             SELECT
@@ -112,6 +113,8 @@ def get_peak_period_predictions(
             connection,
             params=(PEAK_HORIZON_DAYS, target_date, target_date),
         )
+    finally:
+        connection.close()
 
     if slots.empty:
         return {
