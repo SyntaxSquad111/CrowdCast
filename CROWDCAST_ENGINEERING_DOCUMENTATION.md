@@ -1816,7 +1816,7 @@ Before production-scale deployment, the project should complete:
 1. Render deployment creation and runtime validation
 2. Production email sender/domain verification
 3. Larger ML history and actual model evaluation
-4. Centralized observability and alerting
+4. Centralized log aggregation and external alert delivery (built-in structured logs and notification alert conditions are implemented; external destinations remain to be configured)
 5. Production load/concurrency testing
 
 ---
