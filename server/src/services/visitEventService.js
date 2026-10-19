@@ -104,7 +104,7 @@ async function getBookingVisitStatus(booking_ref) {
 
 async function getLiveCrowd({ date } = {}) {
   const params = [];
-  const dateCondition = date ? `AND s.date = $${params.push(date)}` : '';
+  const dateCondition = date ? `AND s.date = ${params.push(date)}` : 'AND s.date = CURRENT_DATE';
 
   const { rows } = await db.query(
     `WITH latest AS (
