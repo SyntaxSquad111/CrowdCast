@@ -47,6 +47,9 @@ export const slotsApi = {
 
 export const predictionApi = {
   getSlotPrediction: (slotId) => api.get(`/predictions/slots/${slotId}`),
+  getPeakPeriods: (date, limit = 5) => api.get('/predictions/peak-periods', {
+    params: { ...(date ? { date } : {}), limit },
+  }),
 };
 
 export const visitorsApi = {
