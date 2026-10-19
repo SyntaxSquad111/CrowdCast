@@ -293,7 +293,7 @@ The repository now includes `render.yaml` for a four-service Render deployment:
 - `crowdcast-ml` — FastAPI Web Service
 - `crowdcast-notification-worker` — dedicated Node Background Worker
 
-The Blueprint pins Node.js 24.14.1 and Python 3.13.5, configures the API's `/api/ready` check to verify PostgreSQL connectivity (separate from the lightweight `/api/health` liveness route), configures the ML `/health` check, serves React Router through a static-site rewrite, runs database migrations before the API starts, trains the ML model from the configured PostgreSQL dataset during ML builds, and protects the ML prediction endpoint with a generated API key.
+The Blueprint pins Node.js 24.14.1 and Python 3.13.5, configures the API's `/api/ready` check to verify PostgreSQL connectivity (separate from the lightweight `/api/health` liveness route), configures the ML `/health` liveness check, serves React Router through a static-site rewrite, runs database migrations before the API starts, and protects the ML prediction endpoint with a generated API key. The ML image build only installs dependencies; at runtime, a background task retries dataset extraction/training when PostgreSQL is unavailable or observed attendance history is not yet sufficient. Predictions return HTTP 503 until a real model artifact is available.
 
 Secrets stay outside Git through Render `sync: false` variables, while internal service configuration is wired with Render service references.
 
