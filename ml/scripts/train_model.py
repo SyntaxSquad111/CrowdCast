@@ -26,7 +26,7 @@ FEATURE_COLUMNS = [
     "booked_occupancy_percent",
 ]
 TARGET_COLUMN = "target_visitors"
-MIN_EVALUATION_ROWS = 5
+MIN_EVALUATION_ROWS = 10
 
 
 def train_model(dataset_path: Path, model_path: Path, metadata_path: Path) -> None:
