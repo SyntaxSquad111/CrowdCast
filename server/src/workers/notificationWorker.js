@@ -6,6 +6,7 @@ const {
   processQueuedNotifications,
 } = require('../services/notificationDeliveryService');
 const workerMetrics = require('../services/notificationWorkerMetrics');
+const { persistNotificationWorkerMetrics } = require('../services/notificationWorkerHeartbeat');
 
 function shouldStartEmbeddedNotificationWorker() {
   if (process.env.NOTIFICATION_WORKER_ENABLED === 'true') return true;
@@ -58,6 +59,16 @@ function startNotificationWorker({
   let running = false;
   let activeRun = Promise.resolve();
 
+  const persistWorkerState = async () => {
+    try {
+      await persistNotificationWorkerMetrics(workerMetrics.getNotificationWorkerMetrics(), pool);
+    } catch (error) {
+      // Monitoring must never take down notification delivery. If PostgreSQL
+      // is unavailable, the next successful worker cycle will refresh the heartbeat.
+      logger.error('[NotificationWorker] Heartbeat update failed:', error.message);
+    }
+  };
+
   const run = () => {
     if (stopped || running) return activeRun;
 
@@ -66,14 +77,19 @@ function startNotificationWorker({
     const startedAt = Date.now();
 
     activeRun = Promise.resolve()
-      .then(() => runOnce())
-      .then((results) => {
+      .then(async () => {
+        await persistWorkerState();
+        return runOnce();
+      })
+      .then(async (results) => {
         workerMetrics.recordRunCompleted(results, Date.now() - startedAt);
+        await persistWorkerState();
         return results;
       })
-      .catch((error) => {
+      .catch(async (error) => {
         workerMetrics.recordRunFailed(error, Date.now() - startedAt);
         logger.error('[NotificationWorker] Run failed:', error.message);
+        await persistWorkerState();
         return [];
       })
       .finally(() => {
@@ -106,6 +122,7 @@ function startNotificationWorker({
       clearInterval(timer);
       await activeRun;
       workerMetrics.markWorkerStopped();
+      await persistWorkerState();
       logger.log('[NotificationWorker] Stopped.');
     },
   };
