@@ -9,6 +9,7 @@ jest.mock('../src/middleware/auth', () => ({
 
 jest.mock('../src/services/slotPredictionService', () => ({
   getSlotPrediction: jest.fn(),
+  getPeakPeriods: jest.fn(),
 }));
 
 const request = require('supertest');
@@ -89,5 +90,34 @@ describe('Visitor Flow Prediction API', () => {
     expect(res.status).toBe(422);
     expect(res.body.success).toBe(false);
     expect(slotPredictionService.getSlotPrediction).not.toHaveBeenCalled();
+  });
+
+  test('returns peak-period status without claiming readiness when history is insufficient', async () => {
+    slotPredictionService.getPeakPeriods.mockResolvedValue({
+      available: false,
+      status: 'insufficient_history',
+      reason: 'insufficient_observed_rows',
+      training_rows: 5,
+      minimum_observed_rows: 30,
+      peak_periods: [],
+    });
+
+    const res = await request(app).get('/api/predictions/peak-periods?date=2026-10-20&limit=5');
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.available).toBe(false);
+    expect(res.body.data.reason).toBe('insufficient_observed_rows');
+    expect(slotPredictionService.getPeakPeriods).toHaveBeenCalledWith({
+      date: '2026-10-20',
+      limit: 5,
+    });
+  });
+
+  test('rejects invalid peak-period query before calling the service', async () => {
+    const res = await request(app).get('/api/predictions/peak-periods?date=bad-date&limit=99');
+
+    expect(res.status).toBe(422);
+    expect(slotPredictionService.getPeakPeriods).not.toHaveBeenCalled();
   });
 });
