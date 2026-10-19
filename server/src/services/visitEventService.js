@@ -104,7 +104,9 @@ async function getBookingVisitStatus(booking_ref) {
 
 async function getLiveCrowd({ date } = {}) {
   const params = [];
-  const dateCondition = date ? `AND s.date = $${params.push(date)}` : 'AND s.date = CURRENT_DATE';
+  const dateCondition = date
+    ? `AND s.date = ${params.push(date)}`
+    : 'AND s.date = CURRENT_DATE AND e.scanned_at::date = CURRENT_DATE';
 
   const { rows } = await db.query(
     `WITH latest AS (
@@ -131,6 +133,7 @@ async function getLiveCrowd({ date } = {}) {
 
   const slotParams = date ? [date] : [];
   const slotDateCondition = date ? 'WHERE s.date = $1' : 'WHERE s.date = CURRENT_DATE';
+  const scanDateCondition = date ? '' : 'AND e.scanned_at::date = CURRENT_DATE';
   const slotRows = await db.query(
     `SELECT s.id, s.date, s.start_time, s.end_time, s.capacity,
             COALESCE(SUM(CASE WHEN latest.event_type = 'entry' THEN latest.visitor_count ELSE 0 END), 0)::INTEGER AS live_count
@@ -140,7 +143,7 @@ async function getLiveCrowd({ date } = {}) {
          e.booking_id, e.event_type, e.visitor_count, b.slot_id
        FROM visit_events e
        JOIN bookings b ON b.id = e.booking_id
-       WHERE b.status != 'cancelled'
+       WHERE b.status != 'cancelled' ${scanDateCondition}
        ORDER BY e.booking_id, e.scanned_at DESC, e.id DESC
      ) latest ON latest.slot_id = s.id
      ${slotDateCondition}
