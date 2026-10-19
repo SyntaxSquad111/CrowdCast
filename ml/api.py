@@ -50,6 +50,12 @@ class PredictionRequest(BaseModel):
     slot_hour: int = Field(ge=0, le=23)
 
 
+def _require_ml_api_key(candidate: str | None) -> None:
+    expected_api_key = os.getenv("ML_API_KEY")
+    if expected_api_key and not secrets.compare_digest(candidate or "", expected_api_key):
+        raise HTTPException(status_code=401, detail="Invalid ML API key.")
+
+
 @app.get("/health")
 def health() -> dict[str, str | bool]:
     """Liveness check; model availability is reported separately from process health."""
