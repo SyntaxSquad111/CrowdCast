@@ -21,13 +21,17 @@ async def lifespan(application: FastAPI):
     # Don't make process startup wait for PostgreSQL or historical attendance.
     # The bootstrap task retries until a real model artifact can be trained.
     bootstrap_task = asyncio.create_task(ensure_model_available())
+    refresh_task = asyncio.create_task(refresh_model_periodically())
     application.state.model_bootstrap_task = bootstrap_task
+    application.state.model_refresh_task = refresh_task
     try:
         yield
     finally:
-        bootstrap_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await bootstrap_task
+        for task in (bootstrap_task, refresh_task):
+            task.cancel()
+        for task in (bootstrap_task, refresh_task):
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(
