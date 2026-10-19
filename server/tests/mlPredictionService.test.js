@@ -1,7 +1,7 @@
 'use strict';
 
 const originalFetch = global.fetch;
-const { requestPrediction } = require('../src/services/mlPredictionService');
+const { requestPrediction, requestPeakPeriods } = require('../src/services/mlPredictionService');
 
 describe('ML prediction service client', () => {
   beforeEach(() => {
@@ -60,5 +60,40 @@ describe('ML prediction service client', () => {
         },
       })
     );
+  });
+
+  test('sends the ML API key when requesting peak-period forecasts', async () => {
+    process.env.ML_API_KEY = 'test-ml-key';
+    const payload = {
+      available: false,
+      status: 'insufficient_history',
+      reason: 'insufficient_observed_rows',
+      peak_periods: [],
+    };
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => payload,
+    });
+
+    const result = await requestPeakPeriods({ date: '2026-10-20', limit: 3 });
+
+    expect(result).toEqual(payload);
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://crowdcast-ml.example.com/peak-periods?date=2026-10-20&limit=3',
+      expect.objectContaining({
+        method: 'GET',
+        headers: { 'X-ML-API-Key': 'test-ml-key' },
+      }),
+    );
+  });
+
+  test('maps peak-period network failures to a safe service error', async () => {
+    global.fetch.mockRejectedValueOnce(new Error('postgresql://user:secret@private-db/test'));
+
+    await expect(requestPeakPeriods({ limit: 5 })).rejects.toMatchObject({
+      statusCode: 503,
+      message: 'Unable to reach the ML peak-period forecast service.',
+    });
   });
 });
