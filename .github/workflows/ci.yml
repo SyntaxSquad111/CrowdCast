@@ -122,3 +122,19 @@ jobs:
 
       - name: Run ML bootstrap tests
         run: python -m unittest discover -s ml/tests -p "test_*.py" -v
+
+  deployment-smoke-test:
+    name: Deployment smoke-test script
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Test deployment smoke checks
+        run: node --test scripts/tests/render-deployment-smoke-test.test.mjs
