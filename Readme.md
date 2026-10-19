@@ -299,6 +299,20 @@ Secrets stay outside Git through Render `sync: false` variables, while internal 
 
 The notification worker uses a non-free worker compute plan because Render's Free service types do not include Background Workers. Static sites and web services can use the Free plan for a low-cost demonstration setup.
 
+#### Post-deployment smoke test
+
+After the four Render services have been created and deployed, run the repository's endpoint checks from the repository root. They verify API liveness, API/PostgreSQL readiness, and ML liveness/model status without calling prediction endpoints or requiring production credentials.
+
+PowerShell:
+
+```powershell
+$env:CROWDCAST_API_URL = "https://<your-api-service>.onrender.com"
+$env:CROWDCAST_ML_URL = "https://<your-ml-service>.onrender.com"
+node scripts/render-deployment-smoke-test.mjs
+```
+
+The script emits one JSON record per check and uses these exit codes: `0` means all endpoints pass and the ML model is loaded; `1` means an endpoint, response contract, or configuration check failed; `2` means the services are reachable but ML is degraded because a trained model is not yet available. The script uses a 30-second per-request timeout to allow for cold starts and does not print raw network error messages. A degraded ML result is not a false-positive prediction-readiness claim.
+
 ### Automated CI
 
 GitHub Actions now runs the backend and frontend regression checks automatically for pull requests targeting `main` and pushes to `main`.
