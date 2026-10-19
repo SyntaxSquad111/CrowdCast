@@ -32,11 +32,11 @@ function baseUrl(value, name) {
 
   parsed.search = "";
   parsed.hash = "";
-  return parsed.toString().replace(/\\/+$/, "");
+  return parsed.toString().replace(/\/+$/, "");
 }
 
 function endpoint(base, path) {
-  return new URL(path.replace(/^\\//, ""), `${base}/`).toString();
+  return new URL(path.replace(/^\//, ""), `${base}/`).toString();
 }
 
 function emit(log, record) {
