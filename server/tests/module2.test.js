@@ -67,12 +67,25 @@ test('reports live crowd', async () => {
   expect(res.body.data.slots[0].live_count).toBe(4);
 });
 
+test('does not count visits from non-current slot dates in current crowd', async () => {
+  const res = await request(app).get('/api/visit-events/crowd');
+  expect(res.status).toBe(200);
+  expect(res.body.data.slots.some((slot) => slot.id === slotId)).toBe(false);
+});
+
 test('checks a booking out', async () => {
   const res = await request(app).post('/api/visit-events').send({
     booking_ref: bookingRef, event_type: 'exit',
   });
   expect(res.status).toBe(201);
   expect(res.body.data.event_type).toBe('exit');
+
+  const completed = await pool.query(
+    'SELECT status, management_version FROM bookings WHERE booking_ref = $1',
+    [bookingRef]
+  );
+  expect(completed.rows[0].status).toBe('completed');
+  expect(Number(completed.rows[0].management_version)).toBeGreaterThanOrEqual(2);
 });
 
 test('prevents exit before a new entry', async () => {
