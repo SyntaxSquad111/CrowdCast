@@ -5,12 +5,15 @@ from __future__ import annotations
 import asyncio
 import os
 from contextlib import asynccontextmanager, suppress
+from datetime import date as Date
 from pathlib import Path
+import secrets
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from ml.runtime_model import ensure_model_available
+from ml.runtime_model import ensure_model_available, refresh_model_periodically
+from ml.peak_periods import get_peak_period_predictions
 from ml.scripts.predict import DEFAULT_MODEL, predict
 
 @asynccontextmanager
