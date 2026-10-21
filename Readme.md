@@ -313,6 +313,8 @@ node scripts/render-deployment-smoke-test.mjs
 
 The script emits one JSON record per check and uses these exit codes: `0` means all endpoints pass and the ML model is loaded; `1` means an endpoint, response contract, or configuration check failed; `2` means the services are reachable but ML is degraded because a trained model is not yet available. The script uses a 30-second per-request timeout to allow for cold starts and does not print raw network error messages. A degraded ML result is not a false-positive prediction-readiness claim.
 
+For backup/restore, monitoring, production email, controlled UAT, and staging-only capacity testing, follow [the real-world pilot readiness checklist](docs/REAL_WORLD_PILOT_CHECKLIST.md). The HTTP capacity test is intentionally guarded and must not be run against production.
+
 ### Automated CI
 
 GitHub Actions now runs the backend and frontend regression checks automatically for pull requests targeting `main` and pushes to `main`.

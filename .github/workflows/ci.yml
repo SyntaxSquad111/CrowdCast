@@ -138,3 +138,6 @@ jobs:
 
       - name: Test deployment smoke checks
         run: node --test scripts/tests/render-deployment-smoke-test.test.mjs
+
+      - name: Test guarded booking capacity load runner
+        run: node --test scripts/tests/booking-capacity-load-test.test.mjs
