@@ -83,11 +83,15 @@ async function updateSlotStatus(id, status) {
  */
 async function refreshSlotStatus(client, slotId) {
   const { rows } = await client.query(
-    'SELECT booked_count, capacity FROM slots WHERE id = $1',
+    'SELECT booked_count, capacity, status FROM slots WHERE id = $1',
     [slotId]
   );
   if (!rows.length) return;
-  const { booked_count, capacity } = rows[0];
+  const { booked_count, capacity, status } = rows[0];
+  // Explicit closure is an administrative decision, not a derived occupancy state.
+  // Booking mutations must never silently reopen a closed slot.
+  if (status === 'closed') return;
+
   const newStatus = computeStatus(booked_count, capacity);
   await client.query('UPDATE slots SET status = $1 WHERE id = $2', [newStatus, slotId]);
 }

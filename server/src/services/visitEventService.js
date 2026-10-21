@@ -75,6 +75,15 @@ async function recordEvent({ booking_ref, event_type, source = 'staff' }) {
       [booking.id, event_type, booking.visitor_count, source]
     );
 
+    // A successful exit completes the visit and invalidates any outstanding
+    // booking-management links in the same transaction as the exit event.
+    if (event_type === 'exit') {
+      await client.query(
+        "UPDATE bookings SET status = 'completed', management_version = management_version + 1 WHERE id = $1",
+        [booking.id]
+      );
+    }
+
     await client.query('COMMIT');
     return { ...result.rows[0], booking_ref: booking.booking_ref };
   } catch (err) {
@@ -95,7 +104,9 @@ async function getBookingVisitStatus(booking_ref) {
 
 async function getLiveCrowd({ date } = {}) {
   const params = [];
-  const dateCondition = date ? `AND s.date = $${params.push(date)}` : '';
+  const dateCondition = date
+    ? `AND s.date = $${params.push(date)}`
+    : 'AND s.date = CURRENT_DATE AND e.scanned_at::date = CURRENT_DATE';
 
   const { rows } = await db.query(
     `WITH latest AS (
@@ -121,7 +132,8 @@ async function getLiveCrowd({ date } = {}) {
   const summary = rows[0];
 
   const slotParams = date ? [date] : [];
-  const slotDateCondition = date ? 'WHERE s.date = $1' : '';
+  const slotDateCondition = date ? 'WHERE s.date = $1' : 'WHERE s.date = CURRENT_DATE';
+  const scanDateCondition = date ? '' : 'AND e.scanned_at::date = CURRENT_DATE';
   const slotRows = await db.query(
     `SELECT s.id, s.date, s.start_time, s.end_time, s.capacity,
             COALESCE(SUM(CASE WHEN latest.event_type = 'entry' THEN latest.visitor_count ELSE 0 END), 0)::INTEGER AS live_count
@@ -131,7 +143,7 @@ async function getLiveCrowd({ date } = {}) {
          e.booking_id, e.event_type, e.visitor_count, b.slot_id
        FROM visit_events e
        JOIN bookings b ON b.id = e.booking_id
-       WHERE b.status != 'cancelled'
+       WHERE b.status != 'cancelled' ${scanDateCondition}
        ORDER BY e.booking_id, e.scanned_at DESC, e.id DESC
      ) latest ON latest.slot_id = s.id
      ${slotDateCondition}
