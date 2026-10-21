@@ -14,4 +14,16 @@ const getSlotPrediction = asyncHandler(async (req, res) => {
   res.json({ success: true, data: prediction });
 });
 
-module.exports = { getSlotPrediction };
+const getPeakPeriods = asyncHandler(async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(422).json({ success: false, errors: errors.array() });
+  }
+
+  const date = req.query.date || null;
+  const limit = Number(req.query.limit || 5);
+  const result = await slotPredictionService.getPeakPeriods({ date, limit });
+  res.json({ success: true, data: result });
+});
+
+module.exports = { getSlotPrediction, getPeakPeriods };

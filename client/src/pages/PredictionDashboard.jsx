@@ -22,6 +22,9 @@ export default function PredictionDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [predictionError, setPredictionError] = useState(null);
+  const [peakPeriods, setPeakPeriods] = useState(null);
+  const [peakPeriodLoading, setPeakPeriodLoading] = useState(false);
+  const [peakPeriodError, setPeakPeriodError] = useState(null);
 
   const loadPredictions = useCallback(async (slotList) => {
     setPredictionError(null);
@@ -55,15 +58,31 @@ export default function PredictionDashboard() {
     }
   }, []);
 
+  const loadPeakPeriods = useCallback(async (targetDate) => {
+    setPeakPeriodLoading(true);
+    setPeakPeriodError(null);
+    try {
+      const response = await predictionApi.getPeakPeriods(targetDate, 5);
+      setPeakPeriods(response.data);
+    } catch (err) {
+      setPeakPeriods(null);
+      setPeakPeriodError(err.message);
+    } finally {
+      setPeakPeriodLoading(false);
+    }
+  }, []);
+
   const fetchSlots = useCallback(async () => {
     setLoading(true);
     setError(null);
     setPredictionError(null);
+    setPeakPeriods(null);
+    setPeakPeriodError(null);
     try {
       const response = await slotsApi.list(date);
       const slotList = response.data || [];
       setSlots(slotList);
-      await loadPredictions(slotList);
+      await Promise.all([loadPredictions(slotList), loadPeakPeriods(date)]);
     } catch (err) {
       setSlots([]);
       setPredictions({});
@@ -71,7 +90,7 @@ export default function PredictionDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [date, loadPredictions]);
+  }, [date, loadPredictions, loadPeakPeriods]);
 
   useEffect(() => {
     fetchSlots();
@@ -113,6 +132,53 @@ export default function PredictionDashboard() {
               {loading ? 'Refreshing…' : 'Refresh predictions'}
             </button>
           </div>
+        </section>
+
+        <section className="card" aria-labelledby="peak-periods-heading" style={{ marginBottom: 'var(--space-6)' }}>
+          <div className="card__header">
+            <h2 className="card__title" id="peak-periods-heading">Potential peak periods</h2>
+            <p className="muted">
+              Ranked for the selected date only after the model has enough real attendance history
+              and beats the booked-visitors baseline on a chronological holdout.
+            </p>
+          </div>
+
+          {peakPeriodLoading && <LoadingState text="Checking whether peak forecasts are ready…" />}
+          {peakPeriodError && <Alert type="warning" title="Peak forecasts unavailable">{peakPeriodError}</Alert>}
+          {peakPeriods && !peakPeriods.available && (
+            <Alert type="info" title="Peak forecasts not ready">
+              {peakPeriods.reason === 'insufficient_observed_rows'
+                ? `Only ${peakPeriods.training_rows} observed attendance slot rows are available. At least ${peakPeriods.minimum_observed_rows} are required before peak forecasts can be shown.`
+                : peakPeriods.reason === 'random_forest_did_not_beat_baseline'
+                  ? 'The Random Forest has not beaten the simple booked-visitors baseline on the latest chronological holdout. Peak forecasts are hidden until it does.'
+                  : 'Peak-period forecasts are not currently available. The service will explain readiness once a usable evaluation is available.'}
+            </Alert>
+          )}
+          {peakPeriods?.available && peakPeriods.peak_periods.length === 0 && (
+            <p className="muted">No upcoming slots are available for this date.</p>
+          )}
+          {peakPeriods?.available && peakPeriods.peak_periods.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-4)' }}>
+              {peakPeriods.peak_periods.map((peak) => (
+                <article key={peak.slot_id} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: 'var(--space-4)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 'var(--space-3)' }}>
+                    <div>
+                      <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600 }}>{String(peak.start_time).slice(0, 5)}</h3>
+                      <p className="muted">{formatDate(peak.date)} · Slot #{peak.slot_id}</p>
+                    </div>
+                    <Badge status={crowdStatus(peak.crowd_level)} label={peak.crowd_level} />
+                  </div>
+                  <p style={{ fontSize: 'var(--text-2xl)', fontWeight: 700, color: 'var(--color-primary)', marginTop: 'var(--space-3)' }}>
+                    {Number(peak.predicted_visitors).toFixed(1)} visitors
+                  </p>
+                  <p className="muted">{percent(peak.predicted_occupancy_percent)} predicted occupancy</p>
+                  <p className="muted" style={{ marginTop: 'var(--space-2)' }}>
+                    {peak.booked_visitors} currently booked · capacity {peak.capacity}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
 
         {loading && <LoadingState text="Loading slots and predictions…" />}

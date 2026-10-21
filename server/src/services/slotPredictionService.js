@@ -1,7 +1,7 @@
 'use strict';
 
 const db = require('../db/pool');
-const { requestPrediction } = require('./mlPredictionService');
+const { requestPrediction, requestPeakPeriods } = require('./mlPredictionService');
 
 /**
  * Build ML features for one future slot from current bookings.
@@ -62,4 +62,8 @@ async function getSlotPrediction(slotId) {
   };
 }
 
-module.exports = { getSlotPrediction };
+async function getPeakPeriods({ date, limit = 5 } = {}) {
+  return requestPeakPeriods({ date, limit });
+}
+
+module.exports = { getSlotPrediction, getPeakPeriods };

@@ -22,6 +22,7 @@ from ml.scripts.train_model import DEFAULT_DATASET, DEFAULT_METADATA, train_mode
 
 
 DEFAULT_RETRY_INTERVAL_SECONDS = 60
+DEFAULT_MODEL_REFRESH_INTERVAL_SECONDS = 6 * 60 * 60
 
 
 def resolve_retry_interval_seconds(value: int | float | str | None = None) -> int:
@@ -100,3 +101,58 @@ async def ensure_model_available(
             return
 
         await sleep(interval)
+
+
+
+def resolve_model_refresh_interval_seconds(
+    value: int | float | str | None = None,
+) -> int:
+    """Return the refresh cadence; defaults to six hours."""
+    configured = value if value is not None else os.getenv(
+        "ML_MODEL_REFRESH_INTERVAL_SECONDS",
+        str(DEFAULT_MODEL_REFRESH_INTERVAL_SECONDS),
+    )
+    try:
+        parsed = int(configured)
+    except (TypeError, ValueError):
+        return DEFAULT_MODEL_REFRESH_INTERVAL_SECONDS
+    return parsed if parsed > 0 else DEFAULT_MODEL_REFRESH_INTERVAL_SECONDS
+
+
+async def refresh_model_periodically(
+    model_path: Path = DEFAULT_MODEL,
+    train_fn: Callable[[], object] = train_model_from_database,
+    refresh_interval_seconds: int | float | str | None = None,
+    sleep: Callable[[float], object] = asyncio.sleep,
+    run_in_thread: Callable[..., object] = asyncio.to_thread,
+) -> None:
+    """Refresh model/metadata as real attendance history grows, preserving old model on errors."""
+    interval = resolve_model_refresh_interval_seconds(refresh_interval_seconds)
+
+    while True:
+        await sleep(interval)
+        if not model_path.is_file():
+            # Initial bootstrap owns retries while there is no model yet.
+            continue
+
+        try:
+            await run_in_thread(train_fn)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            _log_event(
+                "warning",
+                "ml.model_refresh_failed",
+                error_type=type(error).__name__,
+                retry_interval_seconds=interval,
+                model_available=True,
+            )
+            continue
+
+        _log_event(
+            "info",
+            "ml.model_refresh_completed",
+            model_available=True,
+            model_path=str(model_path.name),
+            refresh_interval_seconds=interval,
+        )
