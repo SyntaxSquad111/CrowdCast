@@ -104,7 +104,9 @@ jobs:
 
   ml:
     name: ML bootstrap tests
-    runs-on: ubuntu-latest
+    # Python 3.13.5 is not available on the current ubuntu-latest image;
+    # keep this pinned test job on the supported 24.04 runner.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
