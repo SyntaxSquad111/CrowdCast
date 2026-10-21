@@ -4,13 +4,14 @@ const { validationResult } = require('express-validator');
 const bookingService = require('../services/bookingService');
 const { isBookingManagementSecretConfigured } = require('../utils/bookingManagementToken');
 const { asyncHandler } = require('../utils/asyncHandler');
+const { toBookingManagementView, toBookingMutationView } = require('../utils/bookingManagementView');
 
 const getBooking = asyncHandler(async (req, res) => {
   const booking = await bookingService.getBookingByRef(req.params.ref);
   if (!booking) {
     return res.status(404).json({ success: false, message: 'No booking found with that reference.' });
   }
-  res.json({ success: true, data: booking });
+  res.json({ success: true, data: toBookingManagementView(booking) });
 });
 
 const requestManagementLink = asyncHandler(async (req, res) => {
@@ -36,7 +37,7 @@ const requestManagementLink = asyncHandler(async (req, res) => {
 
 const cancelBooking = asyncHandler(async (req, res) => {
   const booking = await bookingService.cancelBooking(req.params.ref, req.bookingManagement.version);
-  res.json({ success: true, data: booking, message: 'Booking cancelled successfully.' });
+  res.json({ success: true, data: toBookingMutationView(booking), message: 'Booking cancelled successfully.' });
 });
 
 const rescheduleBooking = asyncHandler(async (req, res) => {
@@ -45,7 +46,7 @@ const rescheduleBooking = asyncHandler(async (req, res) => {
     return res.status(422).json({ success: false, errors: errors.array() });
   }
   const booking = await bookingService.rescheduleBooking(req.params.ref, req.body.new_slot_id, req.bookingManagement.version);
-  res.json({ success: true, data: booking, message: 'Booking rescheduled successfully.' });
+  res.json({ success: true, data: toBookingMutationView(booking), message: 'Booking rescheduled successfully.' });
 });
 
 module.exports = { getBooking, requestManagementLink, cancelBooking, rescheduleBooking };

@@ -36,8 +36,9 @@ const registerVisitor = asyncHandler(async (req, res) => {
 
   res.status(201).json({
     success: true,
+    // The client only needs the booking confirmation details to open the ticket.
+    // Do not echo the visitor profile (email, mobile, city, or internal ID).
     data: {
-      visitor,
       booking,
     },
   });

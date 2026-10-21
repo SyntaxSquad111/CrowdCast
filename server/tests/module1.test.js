@@ -165,6 +165,7 @@ describe('Visitor Registration', () => {
     expect(res.body.data.booking.status).toBe('confirmed');
     expect(res.body.data.booking.confirmation_code).toMatch(/^[A-Z2-9]{10}$/);
     expect(res.body.data.booking.booking_ref).toMatch(/^SE-\d{6}-[A-F0-9]{4}$/i);
+    expect(res.body.data).not.toHaveProperty('visitor');
   });
 
   test('rejects missing full_name', async () => {
@@ -329,6 +330,20 @@ describe('Booking Management', () => {
       .set('X-Booking-Management-Token', managementToken);
     expect(res.status).toBe(200);
     expect(res.body.data.booking_ref).toBe(bookingRef);
+    expect(res.body.data.visitor_name).toBe('Booking Mgmt Test');
+    expect(res.body.data.confirmation_code).toBe(confirmationCode);
+    for (const privateField of [
+      'visitor_email',
+      'school_email',
+      'visitor_id',
+      'school_group_id',
+      'slot_capacity',
+      'slot_booked_count',
+      'management_version',
+      'id',
+    ]) {
+      expect(res.body.data).not.toHaveProperty(privateField);
+    }
   });
 
   test('rejects an invalid booking reference even with a token', async () => {
