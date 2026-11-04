@@ -8,6 +8,7 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 
+import joblib
 import pandas as pd
 
 from ml.scripts.train_model import train_model
@@ -50,6 +51,7 @@ class TrainingEvaluationTests(unittest.TestCase):
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
 
             self.assertTrue(model_path.is_file())
+            self.assertEqual(joblib.load(model_path).n_jobs, 1)
             self.assertEqual(metadata["dataset_rows"], 45)
             self.assertEqual(metadata["training_rows"], 40)
             self.assertEqual(metadata["target_source_used"], "observed")
@@ -81,6 +83,7 @@ class TrainingEvaluationTests(unittest.TestCase):
             train_model(dataset_path, model_path, metadata_path)
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
 
+            self.assertEqual(joblib.load(model_path).n_jobs, 1)
             self.assertEqual(metadata["training_rows"], 5)
             self.assertIsNone(metadata["evaluation"])
             self.assertFalse(metadata["peak_period_predictions"]["enabled"])
