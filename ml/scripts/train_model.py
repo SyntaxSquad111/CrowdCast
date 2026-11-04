@@ -68,7 +68,7 @@ def _evaluation_metadata(observed: pd.DataFrame) -> tuple[dict | None, str]:
         n_estimators=200,
         random_state=42,
         min_samples_leaf=1,
-        n_jobs=-1,
+        n_jobs=1,
     )
     model.fit(train_rows[FEATURE_COLUMNS], train_rows[TARGET_COLUMN])
     rf_predictions = model.predict(test_rows[FEATURE_COLUMNS])
@@ -136,7 +136,7 @@ def train_model(dataset_path: Path, model_path: Path, metadata_path: Path) -> No
         n_estimators=200,
         random_state=42,
         min_samples_leaf=1,
-        n_jobs=-1,
+        n_jobs=1,
     )
     # The deployment artifact is refit on all observed outcomes only. Fallback
     # booking targets are never treated as observed attendance.
