@@ -91,6 +91,7 @@ def build_dataset(output_path: Path) -> pd.DataFrame:
         dataframe["target_visitors"] / dataframe["capacity"] * 100
     ).round(2)
 
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     dataframe.to_csv(output_path, index=False)
     return dataframe
 
