@@ -86,9 +86,9 @@ The real booking → outbox → worker → Resend → sent flow has been verifie
 
 Backend request, error, and worker events are emitted as structured JSON with request correlation IDs and common service/environment fields. Sensitive fields and credential-like strings are redacted by the logger. The admin notification health endpoint returns action-oriented alert conditions for missing/stale worker heartbeats, repeated worker failures, large queued backlogs, and old queued notifications. Default thresholds are configurable with `NOTIFICATION_WORKER_STALE_AFTER_MS`, `NOTIFICATION_WORKER_FAILURE_ALERT_THRESHOLD`, `NOTIFICATION_QUEUE_ALERT_THRESHOLD`, and `NOTIFICATION_OLDEST_QUEUE_AGE_ALERT_MS`. These conditions are exposed by the API; outbound paging/email alert destinations and centralized log aggregation still require external monitoring configuration.
 
-For local development, leaving `NOTIFICATION_WORKER_ENABLED` unset keeps the worker embedded in the API process.
+For local development, leaving `NOTIFICATION_WORKER_ENABLED` unset keeps the worker embedded in the API process. For a low-cost staging/demo deployment, set `NOTIFICATION_WORKER_ENABLED=true` on the existing API service so the API also processes the notification outbox; this avoids provisioning a separately billed Background Worker. The trade-off is that notification processing shares the API process's CPU/memory and lifecycle.
 
-For production on Render, run the API with `NOTIFICATION_WORKER_ENABLED=false` and the notification worker as a separate Background Worker using `npm run worker`. The ML service runs as a separate Python web service, while the React/Vite client is served as a Render Static Site. The API, worker, and ML service share the existing Neon PostgreSQL database.
+For a higher-isolation production deployment, set `NOTIFICATION_WORKER_ENABLED=false` on the API and run `npm run worker` as a separate Background Worker. That topology costs extra because Render Background Workers are not available on the Free plan. The ML service runs as a separate Python web service, while the React/Vite client is served as a Render Static Site. Services share the existing Neon PostgreSQL database.
 
 ## Architecture
 
@@ -289,15 +289,17 @@ The build reports a non-blocking main-chunk-size warning above 500 kB after mini
 The repository now includes `render.yaml` for a four-service Render deployment:
 
 - `crowdcast-client` — React/Vite Static Site
-- `crowdcast-api` — Express Web Service
+- `crowdcast-api` — Express Web Service (hosts the embedded notification worker in the budget-conscious staging Blueprint)
 - `crowdcast-ml` — FastAPI Web Service
-- `crowdcast-notification-worker` — dedicated Node Background Worker
+- `crowdcast-client` — React/Vite Static Site
+
+The dedicated Node Background Worker is an optional scale-out topology, not provisioned by the budget-conscious Blueprint.
 
 The Blueprint pins Node.js 24.14.1 and Python 3.13.5, configures the API's `/api/ready` check to verify PostgreSQL connectivity (separate from the lightweight `/api/health` liveness route), configures the ML `/health` liveness check, serves React Router through a static-site rewrite, runs database migrations before the API starts, and protects the ML prediction endpoint with a generated API key. The ML image build only installs dependencies; at runtime, a background task retries dataset extraction/training when PostgreSQL is unavailable or observed attendance history is not yet sufficient. Predictions return HTTP 503 until a real model artifact is available.
 
 Secrets stay outside Git through Render `sync: false` variables, while internal service configuration is wired with Render service references.
 
-The notification worker uses a non-free worker compute plan because Render's Free service types do not include Background Workers. Static sites and web services can use the Free plan for a low-cost demonstration setup.
+The embedded-worker staging topology reuses the existing API service and avoids the additional Background Worker compute charge. A separately deployed Background Worker requires a paid Render worker plan.
 
 #### Post-deployment smoke test
 
