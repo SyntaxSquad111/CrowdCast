@@ -57,4 +57,26 @@ describe('structured HTTP error logging', () => {
     expect(JSON.stringify(errorEntry)).not.toContain('private-booking-ref');
     expect(JSON.stringify(errorEntry)).not.toContain('private-query-token');
   });
+  test('returns Retry-After for temporary upstream service failures', async () => {
+    const output = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const app = express();
+    app.use(requestLogger);
+    app.get('/predictions/:slotId', (req, res, next) => {
+      const error = new Error('Prediction service is waking. Please retry.');
+      error.statusCode = 503;
+      error.retryAfterSeconds = 60;
+      next(error);
+    });
+    app.use(errorHandler);
+
+    const response = await request(app).get('/predictions/123');
+
+    expect(response.status).toBe(503);
+    expect(response.headers['retry-after']).toBe('60');
+    expect(response.body).toMatchObject({
+      success: false,
+      message: 'Prediction service is waking. Please retry.',
+    });
+  });
+
 });
