@@ -1745,7 +1745,7 @@ The Resend integration has been verified with a test recipient, but production s
 
 ## P1 — Worker deployment model
 
-The repository now supports a dedicated production worker process. In production, set `NOTIFICATION_WORKER_ENABLED=false` for the API process and run `npm run worker` as a separate process/deployment unit. Local development can continue using the embedded worker by leaving the flag unset.
+The repository supports both deployment topologies. The budget-conscious staging/demo mode sets `NOTIFICATION_WORKER_ENABLED=true` on the API so the outbox is processed inside the existing API service without another Render resource. The isolated production mode sets the API flag to `false` and runs `npm run worker` as a separate process/deployment unit; this improves independent scaling and recovery but requires additional paid worker compute.
 
 **Impact:** API and notification processing can now scale and recover independently while sharing the same delivery service and PostgreSQL state.
 
@@ -1837,10 +1837,10 @@ This scorecard follows the same evidence-first baseline style used in the Trip P
 ### P0 — Required before production-scale rollout
 
 **P0-1 — Production worker topology**  
-**Implemented in the current hardening increment.** The API can disable the embedded worker with `NOTIFICATION_WORKER_ENABLED=false`, while the dedicated worker runs with `npm run worker`. Final production deployment still needs an actual process manager/deployment configuration and runtime validation.
+**Both modes implemented; budget-conscious staging enabled.** The API can host the worker with `NOTIFICATION_WORKER_ENABLED=true` or disable it with `NOTIFICATION_WORKER_ENABLED=false` when a separate `npm run worker` deployment is provisioned. The current budget-conscious Render Blueprint uses the embedded mode. A paid standalone worker remains an optional scale-out choice.
 
 **P0-2 — Render deployment validation**  
-**Implemented in the current hardening increment.** A Render Blueprint defines the API, ML service, dedicated notification worker, and static frontend. The API's Render health check uses `/api/ready` to verify PostgreSQL connectivity, while `/api/health` remains a lightweight liveness route. The ML build no longer requires database access; the service starts its HTTP process and retries model bootstrap in the background until PostgreSQL is reachable and observed attendance data is available. Predictions remain unavailable (HTTP 503) until a model exists. The deployment must still be created in the Render account and runtime-validated. The repository now includes `scripts/render-deployment-smoke-test.mjs` to check API liveness, database readiness, and ML service/model status against deployed service URLs; this automated check helper does not itself prove the live deployment is healthy.
+**Implemented in the current hardening increment.** The budget-conscious Render Blueprint defines the API, ML service, and static frontend; notification processing is embedded in the API. A dedicated notification worker remains an optional production scale-out topology. The API's Render health check uses `/api/ready` to verify PostgreSQL connectivity, while `/api/health` remains a lightweight liveness route. The ML build no longer requires database access; the service starts its HTTP process and retries model bootstrap in the background until PostgreSQL is reachable and observed attendance data is available. Predictions remain unavailable (HTTP 503) until a model exists. The deployment must still be created in the Render account and runtime-validated. The repository now includes `scripts/render-deployment-smoke-test.mjs` to check API liveness, database readiness, and ML service/model status against deployed service URLs; this automated check helper does not itself prove the live deployment is healthy.
 
 **P0-3 — Production email identity**  
 The Resend integration is verified with the provider test recipient. Production operation still requires a verified sending domain/address and corresponding production environment configuration.
@@ -2068,7 +2068,7 @@ The observed dataset is too small for trustworthy generalization and evaluation.
 
 ### What is the biggest current production gap?
 
-Operational hardening: dedicated worker deployment, observability, migration strategy, and larger ML history.
+Operational hardening: runtime-validated worker lifecycle, observability, migration strategy, and larger ML history. The current staging setup uses the embedded worker; an isolated paid worker is an optional scale-out step.
 
 ---
 
