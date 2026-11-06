@@ -257,7 +257,7 @@ Test Suites: 11 passed, 11 total
 Tests:       65 passed, 65 total
 ~~~
 
-The Render deployment increment adds two ML client integration tests. After pulling this branch, verify the updated **67-test** baseline locally.
+This branch adds regression tests for upstream ML 429 handling, retry timing, and the HTTP `Retry-After` header. Run `cd server && npm test` after pulling the branch and record the actual passing count; a new passing baseline is not claimed until the suite is executed.
 
 Notification delivery unit suite:
 
