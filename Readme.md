@@ -294,7 +294,7 @@ The repository now includes `render.yaml` for a three-service Render deployment:
 
 The dedicated Node Background Worker is an optional scale-out topology, not provisioned by the budget-conscious Blueprint.
 
-The Blueprint pins Node.js 24.14.1 and Python 3.13.5, configures the API's `/api/ready` check to verify PostgreSQL connectivity (separate from the lightweight `/api/health` liveness route), configures the ML `/health` liveness check, serves React Router through a static-site rewrite, runs database migrations before the API starts, and protects the ML prediction endpoint with a generated API key. The ML image build only installs dependencies; at runtime, a background task retries dataset extraction/training when PostgreSQL is unavailable or observed attendance history is not yet sufficient. Predictions return HTTP 503 until a real model artifact is available.
+The Blueprint pins Node.js 24.14.1 and Python 3.13.5, configures the API's `/api/ready` check to verify PostgreSQL connectivity (separate from the lightweight `/api/health` liveness route), configures the ML `/health` liveness check, serves React Router through a static-site rewrite, runs database migrations before the API starts, and protects the ML prediction endpoint with a generated API key. The ML image build only installs dependencies; at runtime, a background task retries dataset extraction/training when PostgreSQL is unavailable or observed attendance history is not yet sufficient. Predictions return HTTP 503 until a real model artifact is available. On Render's Free plan, the ML web service can sleep while idle and needs time to wake; the API maps an upstream ML HTTP 429 to a retryable HTTP 503 and returns a `Retry-After` header (60 seconds by default) instead of presenting it as a gateway failure. Staff can use the Prediction Dashboard's Refresh control after the retry window.
 
 Secrets stay outside Git through Render `sync: false` variables, while internal service configuration is wired with Render service references.
 
@@ -302,7 +302,7 @@ The embedded-worker staging topology reuses the existing API service and avoids 
 
 #### Post-deployment smoke test
 
-After the four Render services have been created and deployed, run the repository's endpoint checks from the repository root. They verify API liveness, API/PostgreSQL readiness, and ML liveness/model status without calling prediction endpoints or requiring production credentials.
+After the three Render services have been created and deployed, run the repository's endpoint checks from the repository root. They verify API liveness, API/PostgreSQL readiness, and ML liveness/model status without calling prediction endpoints or requiring production credentials.
 
 PowerShell:
 
