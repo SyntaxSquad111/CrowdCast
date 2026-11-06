@@ -2,9 +2,47 @@
 
 const DEFAULT_ML_API_URL = 'http://127.0.0.1:8000';
 const REQUEST_TIMEOUT_MS = 5000;
+const DEFAULT_RETRY_AFTER_SECONDS = 60;
+const MAX_RETRY_AFTER_SECONDS = 300;
 
 function getMlApiUrl() {
   return (process.env.ML_API_URL || DEFAULT_ML_API_URL).replace(/\/$/, '');
+}
+
+function getRetryAfterSeconds(response) {
+  const header = response.headers?.get?.('retry-after');
+  if (!header) return DEFAULT_RETRY_AFTER_SECONDS;
+
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return Math.min(Math.ceil(seconds), MAX_RETRY_AFTER_SECONDS);
+  }
+
+  const retryAt = Date.parse(header);
+  if (Number.isFinite(retryAt)) {
+    const remainingSeconds = Math.ceil((retryAt - Date.now()) / 1000);
+    if (remainingSeconds > 0) {
+      return Math.min(remainingSeconds, MAX_RETRY_AFTER_SECONDS);
+    }
+  }
+
+  return DEFAULT_RETRY_AFTER_SECONDS;
+}
+
+function createPredictionHttpError(response, payload) {
+  if (response.status === 429) {
+    const error = new Error(
+      'The ML prediction service may be waking from idle or temporarily rate-limited. Please retry in about 1 minute.'
+    );
+    error.statusCode = 503;
+    error.retryAfterSeconds = getRetryAfterSeconds(response);
+    return error;
+  }
+
+  const detail = payload.detail || payload.message || `ML API returned HTTP ${response.status}.`;
+  const error = new Error(`ML prediction failed: ${detail}`);
+  error.statusCode = response.status >= 500 ? 503 : 502;
+  return error;
 }
 
 async function requestPrediction(features) {
@@ -25,10 +63,7 @@ async function requestPrediction(features) {
     const payload = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      const detail = payload.detail || payload.message || `ML API returned HTTP ${response.status}.`;
-      const error = new Error(`ML prediction failed: ${detail}`);
-      error.statusCode = response.status >= 500 ? 503 : 502;
-      throw error;
+      throw createPredictionHttpError(response, payload);
     }
 
     return payload;
@@ -72,6 +107,15 @@ async function requestPeakPeriods({ date, limit = 5 } = {}) {
     const payload = await response.json().catch(() => ({}));
 
     if (!response.ok) {
+      if (response.status === 429) {
+        const error = new Error(
+          'The ML peak-period forecast service may be waking from idle or temporarily rate-limited. Please retry in about 1 minute.'
+        );
+        error.statusCode = 503;
+        error.retryAfterSeconds = getRetryAfterSeconds(response);
+        throw error;
+      }
+
       const error = new Error('ML peak-period forecast service is temporarily unavailable.');
       error.statusCode = response.status >= 500 ? 503 : 502;
       throw error;
@@ -92,4 +136,11 @@ async function requestPeakPeriods({ date, limit = 5 } = {}) {
   }
 }
 
-module.exports = { requestPrediction, requestPeakPeriods, getMlApiUrl, REQUEST_TIMEOUT_MS };
+module.exports = {
+  requestPrediction,
+  requestPeakPeriods,
+  getMlApiUrl,
+  getRetryAfterSeconds,
+  REQUEST_TIMEOUT_MS,
+  DEFAULT_RETRY_AFTER_SECONDS,
+};
