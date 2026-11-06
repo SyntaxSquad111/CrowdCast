@@ -286,12 +286,11 @@ The build reports a non-blocking main-chunk-size warning above 500 kB after mini
 
 ### Render deployment
 
-The repository now includes `render.yaml` for a four-service Render deployment:
+The repository now includes `render.yaml` for a three-service Render deployment:
 
 - `crowdcast-client` — React/Vite Static Site
 - `crowdcast-api` — Express Web Service (hosts the embedded notification worker in the budget-conscious staging Blueprint)
 - `crowdcast-ml` — FastAPI Web Service
-- `crowdcast-client` — React/Vite Static Site
 
 The dedicated Node Background Worker is an optional scale-out topology, not provisioned by the budget-conscious Blueprint.
 
