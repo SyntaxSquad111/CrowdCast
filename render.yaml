@@ -1,5 +1,6 @@
 services:
-  # Public Express API.
+  # Public Express API. For the budget-conscious staging deployment,
+  # run notification delivery in this same API process.
   - type: web
     name: crowdcast-api
     runtime: node
@@ -21,7 +22,7 @@ services:
       - key: SERVICE_NAME
         value: crowdcast-api
       - key: NOTIFICATION_WORKER_ENABLED
-        value: "false"
+        value: "true"
       - key: DATABASE_URL
         sync: false
       - key: CLIENT_URL
@@ -98,53 +99,6 @@ services:
           name: crowdcast-api
           type: web
           envVarKey: ML_API_KEY
-
-  # Dedicated asynchronous notification worker.
-  - type: worker
-    name: crowdcast-notification-worker
-    runtime: node
-    plan: 0.5c-512mb
-    rootDir: .
-    buildCommand: cd server && npm ci
-    startCommand: cd server && npm run worker
-    buildFilter:
-      paths:
-        - server/**
-        - database/**
-        - render.yaml
-    envVars:
-      - key: NODE_VERSION
-        value: 24.14.1
-      - key: NODE_ENV
-        value: production
-      - key: SERVICE_NAME
-        value: crowdcast-notification-worker
-      - key: DATABASE_URL
-        fromService:
-          name: crowdcast-api
-          type: web
-          envVarKey: DATABASE_URL
-      - key: BOOKING_MANAGEMENT_SECRET
-        fromService:
-          name: crowdcast-api
-          type: web
-          envVarKey: BOOKING_MANAGEMENT_SECRET
-      - key: RESEND_API_KEY
-        fromService:
-          name: crowdcast-api
-          type: web
-          envVarKey: RESEND_API_KEY
-      - key: RESEND_FROM_EMAIL
-        fromService:
-          name: crowdcast-api
-          type: web
-          envVarKey: RESEND_FROM_EMAIL
-      - key: NOTIFICATION_WORKER_INTERVAL_MS
-        value: "15000"
-      - key: NOTIFICATION_MAX_ATTEMPTS
-        value: "3"
-      - key: NOTIFICATION_BATCH_SIZE
-        value: "10"
 
   # React/Vite frontend served through Render's global CDN.
   - type: web
