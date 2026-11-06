@@ -62,6 +62,47 @@ describe('ML prediction service client', () => {
     );
   });
 
+  test('maps an upstream ML rate limit to a retryable service-unavailable error', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: { get: (name) => name.toLowerCase() === 'retry-after' ? '45' : null },
+      json: async () => ({ detail: 'Too many requests.' }),
+    });
+
+    await expect(requestPrediction({
+      capacity: 100,
+      booking_count: 3,
+      booked_visitors: 8,
+      day_of_week: 1,
+      slot_hour: 10,
+    })).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 45,
+      message: expect.stringContaining('retry in about 1 minute'),
+    });
+  });
+
+  test('uses a safe retry delay when the ML service rate limit has no Retry-After header', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: { get: () => null },
+      json: async () => ({}),
+    });
+
+    await expect(requestPrediction({
+      capacity: 100,
+      booking_count: 3,
+      booked_visitors: 8,
+      day_of_week: 1,
+      slot_hour: 10,
+    })).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 60,
+    });
+  });
+
   test('sends the ML API key when requesting peak-period forecasts', async () => {
     process.env.ML_API_KEY = 'test-ml-key';
     const payload = {
