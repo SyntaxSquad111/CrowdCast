@@ -121,6 +121,24 @@ describe('ML prediction service client', () => {
     });
   });
 
+  test('returns retry guidance when the ML service connection is unavailable', async () => {
+    const connectionError = new Error('connection refused');
+    connectionError.code = 'ECONNREFUSED';
+    global.fetch.mockRejectedValueOnce(connectionError);
+
+    await expect(requestPrediction({
+      capacity: 100,
+      booking_count: 3,
+      booked_visitors: 8,
+      day_of_week: 1,
+      slot_hour: 10,
+    })).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 60,
+      message: expect.stringContaining('retry in about 1 minute'),
+    });
+  });
+
   test('sends the ML API key when requesting peak-period forecasts', async () => {
     process.env.ML_API_KEY = 'test-ml-key';
     const payload = {
