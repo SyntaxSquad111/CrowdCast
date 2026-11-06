@@ -32,6 +32,11 @@ function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-va
     logger.info('http.request_error', logFields);
   }
 
+  // Temporary upstream failures can tell clients when to retry.
+  if (Number.isFinite(err.retryAfterSeconds) && err.retryAfterSeconds > 0) {
+    res.set('Retry-After', String(Math.ceil(err.retryAfterSeconds)));
+  }
+
   // User-friendly messages for known database errors.
   let userMessage = err.message;
 
