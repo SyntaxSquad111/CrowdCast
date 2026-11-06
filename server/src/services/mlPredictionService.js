@@ -88,9 +88,9 @@ async function requestPrediction(features) {
     if (error.statusCode) {
       throw error;
     }
-    const serviceError = new Error('Unable to reach the visitor-flow prediction service.');
-    serviceError.statusCode = 503;
-    throw serviceError;
+    throw createRetryableUnavailableError(
+      'Unable to reach the visitor-flow prediction service. Please retry in about 1 minute.'
+    );
   } finally {
     clearTimeout(timeout);
   }
