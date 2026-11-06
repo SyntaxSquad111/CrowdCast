@@ -29,6 +29,13 @@ function getRetryAfterSeconds(response) {
   return DEFAULT_RETRY_AFTER_SECONDS;
 }
 
+function createRetryableUnavailableError(message, retryAfterSeconds = DEFAULT_RETRY_AFTER_SECONDS) {
+  const error = new Error(message);
+  error.statusCode = 503;
+  error.retryAfterSeconds = retryAfterSeconds;
+  return error;
+}
+
 function createPredictionHttpError(response, payload) {
   if (response.status === 429) {
     const error = new Error(
@@ -69,14 +76,14 @@ async function requestPrediction(features) {
     return payload;
   } catch (error) {
     if (error.name === 'AbortError') {
-      const timeoutError = new Error('ML prediction service timed out.');
-      timeoutError.statusCode = 503;
-      throw timeoutError;
+      throw createRetryableUnavailableError(
+        'ML prediction service timed out, possibly while waking from idle. Please retry in about 1 minute.'
+      );
     }
     if (error.code === 'ECONNREFUSED' || error.cause?.code === 'ECONNREFUSED') {
-      const unavailableError = new Error('Visitor-flow prediction service is currently unavailable.');
-      unavailableError.statusCode = 503;
-      throw unavailableError;
+      throw createRetryableUnavailableError(
+        'Visitor-flow prediction service is waking or temporarily unavailable. Please retry in about 1 minute.'
+      );
     }
     if (error.statusCode) {
       throw error;
@@ -123,14 +130,14 @@ async function requestPeakPeriods({ date, limit = 5 } = {}) {
     return payload;
   } catch (error) {
     if (error.name === 'AbortError') {
-      const timeoutError = new Error('ML peak-period forecast service timed out.');
-      timeoutError.statusCode = 503;
-      throw timeoutError;
+      throw createRetryableUnavailableError(
+        'ML peak-period forecast service timed out, possibly while waking from idle. Please retry in about 1 minute.'
+      );
     }
     if (error.statusCode) throw error;
-    const serviceError = new Error('Unable to reach the ML peak-period forecast service.');
-    serviceError.statusCode = 503;
-    throw serviceError;
+    throw createRetryableUnavailableError(
+      'Unable to reach the ML peak-period forecast service. Please retry in about 1 minute.'
+    );
   } finally {
     clearTimeout(timeout);
   }
