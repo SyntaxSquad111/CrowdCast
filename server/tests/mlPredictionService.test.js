@@ -103,6 +103,24 @@ describe('ML prediction service client', () => {
     });
   });
 
+  test('returns retry guidance when an ML prediction request times out during cold start', async () => {
+    const timeout = new Error('request aborted');
+    timeout.name = 'AbortError';
+    global.fetch.mockRejectedValueOnce(timeout);
+
+    await expect(requestPrediction({
+      capacity: 100,
+      booking_count: 3,
+      booked_visitors: 8,
+      day_of_week: 1,
+      slot_hour: 10,
+    })).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 60,
+      message: expect.stringContaining('retry in about 1 minute'),
+    });
+  });
+
   test('sends the ML API key when requesting peak-period forecasts', async () => {
     process.env.ML_API_KEY = 'test-ml-key';
     const payload = {
@@ -134,7 +152,7 @@ describe('ML prediction service client', () => {
 
     await expect(requestPeakPeriods({ limit: 5 })).rejects.toMatchObject({
       statusCode: 503,
-      message: 'Unable to reach the ML peak-period forecast service.',
+      message: 'Unable to reach the ML peak-period forecast service. Please retry in about 1 minute.',
     });
   });
 });
