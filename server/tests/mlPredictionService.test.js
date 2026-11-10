@@ -62,6 +62,83 @@ describe('ML prediction service client', () => {
     );
   });
 
+  test('maps an upstream ML rate limit to a retryable service-unavailable error', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: { get: (name) => name.toLowerCase() === 'retry-after' ? '45' : null },
+      json: async () => ({ detail: 'Too many requests.' }),
+    });
+
+    await expect(requestPrediction({
+      capacity: 100,
+      booking_count: 3,
+      booked_visitors: 8,
+      day_of_week: 1,
+      slot_hour: 10,
+    })).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 45,
+      message: expect.stringContaining('retry in about 1 minute'),
+    });
+  });
+
+  test('uses a safe retry delay when the ML service rate limit has no Retry-After header', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: { get: () => null },
+      json: async () => ({}),
+    });
+
+    await expect(requestPrediction({
+      capacity: 100,
+      booking_count: 3,
+      booked_visitors: 8,
+      day_of_week: 1,
+      slot_hour: 10,
+    })).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 60,
+    });
+  });
+
+  test('returns retry guidance when an ML prediction request times out during cold start', async () => {
+    const timeout = new Error('request aborted');
+    timeout.name = 'AbortError';
+    global.fetch.mockRejectedValueOnce(timeout);
+
+    await expect(requestPrediction({
+      capacity: 100,
+      booking_count: 3,
+      booked_visitors: 8,
+      day_of_week: 1,
+      slot_hour: 10,
+    })).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 60,
+      message: expect.stringContaining('retry in about 1 minute'),
+    });
+  });
+
+  test('returns retry guidance when the ML service connection is unavailable', async () => {
+    const connectionError = new Error('connection refused');
+    connectionError.code = 'ECONNREFUSED';
+    global.fetch.mockRejectedValueOnce(connectionError);
+
+    await expect(requestPrediction({
+      capacity: 100,
+      booking_count: 3,
+      booked_visitors: 8,
+      day_of_week: 1,
+      slot_hour: 10,
+    })).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 60,
+      message: expect.stringContaining('retry in about 1 minute'),
+    });
+  });
+
   test('sends the ML API key when requesting peak-period forecasts', async () => {
     process.env.ML_API_KEY = 'test-ml-key';
     const payload = {
@@ -93,7 +170,7 @@ describe('ML prediction service client', () => {
 
     await expect(requestPeakPeriods({ limit: 5 })).rejects.toMatchObject({
       statusCode: 503,
-      message: 'Unable to reach the ML peak-period forecast service.',
+      message: 'Unable to reach the ML peak-period forecast service. Please retry in about 1 minute.',
     });
   });
 });
