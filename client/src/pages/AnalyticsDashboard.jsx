@@ -6,7 +6,7 @@ function getToday() {
   const pad = (value) => String(value).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
-
+// Hello i am pratik, get date and days
 function getDateDaysAgo(days) {
   const now = new Date();
   now.setDate(now.getDate() - days);
